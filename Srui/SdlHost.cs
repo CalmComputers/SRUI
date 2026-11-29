@@ -27,8 +27,9 @@ public interface ISystemHotkeys
 /// <summary>The SDL window and event pump (keyboard focus surface): a
 /// hidden-rendering window that exists to receive keyboard focus, plus
 /// the physical → logical input translation and, on Windows, the
-/// system-wide hotkeys registered against the window.</summary>
-public sealed class SdlHost : IDisposable, ISystemHotkeys
+/// system-wide hotkeys registered against the window and its icon in
+/// the notification area (SystemTray.cs).</summary>
+public sealed partial class SdlHost : IDisposable, ISystemHotkeys
 {
     private IntPtr _window;
     private readonly IntPtr _hwnd;
@@ -59,6 +60,10 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
 
     public SdlHost(string title, uint width = 400, uint height = 300)
     {
+        // Alt+F4 is ours to recognise (Dispatch): left to SDL, any F4
+        // with Alt held closes, Alt+Shift+F4 included, and a host could
+        // never tell the two apart.
+        Sdl3.SDL_SetHint(Sdl3.HintCloseOnAltF4, "0");
         if (!Sdl3.SDL_Init(Sdl3.InitVideo))
             throw new InvalidOperationException($"SDL init failed: {Sdl3.GetError()}");
         _window = Sdl3.SDL_CreateWindow(title, (int)width, (int)height, 0);
@@ -74,7 +79,10 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
             _hwnd = Sdl3.SDL_GetPointerProperty(
                 Sdl3.SDL_GetWindowProperties(_window), Sdl3.PropWindowWin32Hwnd, IntPtr.Zero);
             if (_hwnd != IntPtr.Zero)
+            {
                 InstallMessageHook();
+                InstallWindowProc();
+            }
         }
     }
 
@@ -86,7 +94,11 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
                 User32.UnregisterHotKey(_hwnd, id);
             _hotkeys.Clear();
             if (_hwnd != IntPtr.Zero)
+            {
+                RemoveIcon();
+                RemoveWindowProc();
                 RemoveMessageHook();
+            }
             Sdl3.SDL_DestroyWindow(_window);
             _window = IntPtr.Zero;
             Sdl3.SDL_Quit();
@@ -96,12 +108,19 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
     /// <summary>Install this host's system clipboard on an app's engine.</summary>
     public void ProvideClipboard(SruiApp app) => app.Engine.SetClipboard(new SdlClipboard());
 
-    /// <summary>Bring the window to the front, restoring it if
-    /// minimized. Windows grants the foreground to a process that just
-    /// handled a registered hotkey, which is the case this serves; from
-    /// anywhere else the OS may only flash the taskbar button.</summary>
+    /// <summary>Bring the window to the front, showing it if hidden
+    /// (<see cref="HideWindow"/>) and restoring it if minimized.
+    /// Windows grants the foreground to a process that just handled a
+    /// registered hotkey or had its notification-area icon activated,
+    /// which are the cases this serves; from anywhere else the OS may
+    /// only flash the taskbar button.</summary>
     public void RaiseWindow()
     {
+        if (_windowHidden)
+        {
+            _windowHidden = false;
+            Sdl3.SDL_ShowWindow(_window);
+        }
         Sdl3.SDL_RestoreWindow(_window);
         Sdl3.SDL_RaiseWindow(_window);
     }
@@ -121,7 +140,7 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
         // while SDL pumps messages inside the wait - so a wait that
         // timed out may still have a batch to deliver.
         if (!Sdl3.SDL_WaitEventTimeout(out var ev, (int)timeoutMs))
-            return FiredHotkeys.Count == 0 && !RefocusDue()
+            return FiredHotkeys.Count == 0 && !RefocusDue() && !TrayPending
                 ? EmptyBatch
                 : DrainDeferred(new List<HostEvent>());
 
@@ -149,6 +168,7 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
             _refocusAt = null;
             output.Add(new HostEvent.Input(InputEvent.Simple(InputKind.SpeakFocus)));
         }
+        DrainTray(output);
         return DrainHotkeys(output);
     }
 
@@ -165,6 +185,21 @@ public sealed class SdlHost : IDisposable, ISystemHotkeys
         if (ev.Type == Sdl3.EventQuit)
         {
             output.Add(new HostEvent.Quit());
+            return;
+        }
+        // Alt+F4, and nothing else held, is the window's close - the
+        // same request the close button and the taskbar make. The key
+        // goes no further; with Shift it is an ordinary combo for the
+        // host's bindings.
+        if (ev.Type == Sdl3.EventKeyDown && ev.Key == Sdl3.KeyF4
+            && (ev.Mod & Sdl3.KmodAlt) != 0
+            && (ev.Mod & (Sdl3.KmodCtrl | Sdl3.KmodShift | Sdl3.KmodGui)) == 0)
+        {
+            // Alt was part of the combo, not a tap, whatever becomes
+            // of the close.
+            _mapper.CancelAltTap();
+            if (ev.Repeat == 0)
+                output.Add(new HostEvent.Quit());
             return;
         }
         if (ev.Type == Sdl3.EventKeyDown)

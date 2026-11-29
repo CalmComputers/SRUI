@@ -218,4 +218,13 @@ public abstract record HostEvent
     /// <see cref="ISystemHotkeys"/> was pressed, wherever keyboard focus
     /// was. The combo never arrives as a key: the OS consumed it.</summary>
     public sealed record Hotkey(int Id) : HostEvent;
+
+    /// <summary>The notification-area icon (<see cref="ISystemTray"/>)
+    /// was activated: Enter or Space on it from the keyboard, or a
+    /// click.</summary>
+    public sealed record TrayActivated : HostEvent;
+
+    /// <summary>An item of the notification-area icon's menu was
+    /// chosen, by the id it was given.</summary>
+    public sealed record TrayCommand(int Id) : HostEvent;
 }

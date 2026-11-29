@@ -53,6 +53,12 @@ public sealed class MultiAppHost : IDisposable
     /// <see cref="SdlHost.RaiseWindow"/>); nothing when headless.</summary>
     public void RaiseWindow() => Host?.RaiseWindow();
 
+    /// <summary>The window's icon in the notification area and the
+    /// hiding that goes with it; null when headless. Activating the
+    /// icon arrives through <see cref="TrayActivated"/>, a choice from
+    /// its menu through <see cref="TrayCommand"/>.</summary>
+    public ISystemTray? SystemTray => Host;
+
     private readonly SpeechReader? _speechReader;
     private readonly List<IReader> _readers = new();
     private readonly List<HostedApp> _apps = new();
@@ -69,6 +75,7 @@ public sealed class MultiAppHost : IDisposable
     public MultiAppHost(string title, uint width = 400, uint height = 300)
     {
         Host = new SdlHost(title, width, height);
+        Host.SessionEnding = () => SessionEnding?.Invoke();
         _speechReader = new SpeechReader();
         _readers.Add(_speechReader);
     }
@@ -331,6 +338,23 @@ public sealed class MultiAppHost : IDisposable
     /// <see cref="RaiseWindow"/>.</summary>
     public Action<int>? HotkeyPressed { get; set; }
 
+    /// <summary>The notification-area icon was activated - Enter or
+    /// Space on it, or a click. Runs on the app thread during the pump,
+    /// usually with the window hidden or in the background; showing it
+    /// (<see cref="ISystemTray.ShowWindow"/>) is the handler's call.</summary>
+    public Action? TrayActivated { get; set; }
+
+    /// <summary>An item of the notification-area icon's menu was
+    /// chosen, by the id it was shown under.</summary>
+    public Action<int>? TrayCommand { get; set; }
+
+    /// <summary>The operating system's session is ending - shutdown,
+    /// restart, sign out - and the process ends when the handler
+    /// returns. Nothing can be asked of the user and nothing refuses:
+    /// the handler saves what there is to save. Runs on the app
+    /// thread, from inside the pump.</summary>
+    public Action? SessionEnding { get; set; }
+
     /// <summary>An app's own code threw - a widget handler, a message
     /// handler, a ticker - while the host was delivering input, a key,
     /// messages, or a tick to it. The host decides what becomes of the
@@ -509,8 +533,9 @@ public sealed class MultiAppHost : IDisposable
     /// <summary>Stop the loop after the current iteration.</summary>
     public void Quit() => _quit = true;
 
-    /// <summary>Consulted before honoring a window-close (or any
-    /// <see cref="RequestQuit"/>). Return false to keep running — the
+    /// <summary>Consulted before honoring a window-close - the close
+    /// button, the taskbar, Alt+F4 with nothing else held - or any
+    /// <see cref="RequestQuit"/>. Return false to keep running — the
     /// handler owns whatever the user must resolve first (unsaved
     /// changes, a confirmation). Null means quit unconditionally.</summary>
     public Func<bool>? QuitRequested { get; set; }
@@ -598,6 +623,14 @@ public sealed class MultiAppHost : IDisposable
                         break;
                     case HostEvent.Hotkey(var id):
                         HotkeyPressed?.Invoke(id);
+                        EndActiveTick();
+                        break;
+                    case HostEvent.TrayActivated:
+                        TrayActivated?.Invoke();
+                        EndActiveTick();
+                        break;
+                    case HostEvent.TrayCommand(var id):
+                        TrayCommand?.Invoke(id);
                         EndActiveTick();
                         break;
                     case HostEvent.Input(var input):

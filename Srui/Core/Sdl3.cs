@@ -44,6 +44,7 @@ internal static class Sdl3
     public const uint KeySpace = 0x20;
     public const uint KeyDelete = 0x7F;
     public const uint KeyF1 = 0x4000003A; // ..F12 contiguous through 0x40000045
+    public const uint KeyF4 = 0x4000003D;
     public const uint KeyF12 = 0x40000045;
     public const uint KeyHome = 0x4000004A;
     public const uint KeyPageUp = 0x4000004B;
@@ -142,6 +143,26 @@ internal static class Sdl3
     [DllImport(Dll)]
     [return: MarshalAs(UnmanagedType.I1)]
     public static extern bool SDL_RestoreWindow(IntPtr window);
+
+    [DllImport(Dll)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool SDL_HideWindow(IntPtr window);
+
+    [DllImport(Dll)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool SDL_ShowWindow(IntPtr window);
+
+    /// <summary>SDL_HINT_WINDOWS_CLOSE_ON_ALT_F4. On (the default), SDL
+    /// turns F4 with Alt held into a close request whatever else is
+    /// held, so Alt+Shift+F4 closes too. The host turns it off and
+    /// makes the close request itself, for Alt+F4 alone.</summary>
+    public const string HintCloseOnAltF4 = "SDL_WINDOWS_CLOSE_ON_ALT_F4";
+
+    [DllImport(Dll)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    public static extern bool SDL_SetHint(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
     [DllImport(Dll)]
     public static extern IntPtr SDL_GetClipboardText();
