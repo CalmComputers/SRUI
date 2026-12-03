@@ -90,9 +90,16 @@ public partial class ListBox<T> : Widget where T : Element
             if (!_numbered)
                 return null;
             var (items, item, index) = Resolve();
-            return item is null ? null : new Position(index, items.Count);
+            return item is null ? null : PositionOf(items, index);
         }
     }
+
+    /// <summary>The place a numbered list reports for the item at the
+    /// index: its place among all the items, unless the list counts
+    /// some other way - items in runs, each counted apart. Null says
+    /// nothing of the place.</summary>
+    protected virtual Position? PositionOf(IReadOnlyList<T> items, int index) =>
+        new Position(index, items.Count);
 
     protected internal override Element? CurrentItem => SelectedItem;
 
