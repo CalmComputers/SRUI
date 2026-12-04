@@ -224,6 +224,22 @@ public readonly record struct Key(uint Code)
     };
 }
 
+/// <summary>Which platform's keyboard conventions a combo's modifiers
+/// follow. Under <see cref="Windows"/> the modifiers are the keys they
+/// name. Under <see cref="Mac"/> the combo's Ctrl is the Command key (the
+/// modifier macOS programs act with, as Ctrl is on Windows), Win is the
+/// Control key, and Alt is the Option key; so a binding written once as
+/// "ctrl+s" answers Ctrl+S on Windows and Command+S on macOS, and
+/// copy/paste/undo follow each platform's keys. The windowed host picks
+/// the convention of the platform it runs on (<see cref="SdlHost.Convention"/>);
+/// headless apps default to Windows, so a test means the same on any
+/// machine.</summary>
+public enum KeyboardConvention
+{
+    Windows,
+    Mac,
+}
+
 /// <summary>A key combined with modifier state. Carries both string forms
 /// (spoken and config) and the framework's reservation verdict, so a bind
 /// dialog needs nothing else.</summary>
@@ -254,7 +270,8 @@ public readonly record struct KeyCombo(Key Key, bool Ctrl, bool Alt, bool Shift,
     /// when the keydown yields no logical input by itself: an
     /// unmodified printable arrives as the text input that follows it,
     /// which the host sends as a TypeChar carrying this combo.</summary>
-    public InputEvent? ToInput() => Core.InputMapper.MapCombo(this);
+    public InputEvent? ToInput(KeyboardConvention convention = KeyboardConvention.Windows) =>
+        Core.InputMapper.MapCombo(this, convention);
 
     /// <summary>From the flat (key, mods) encoding used by RawKey inputs.</summary>
     public static KeyCombo FromFlat(uint key, Mods mods) => new(
@@ -345,13 +362,29 @@ public readonly record struct KeyCombo(Key Key, bool Ctrl, bool Alt, bool Shift,
     /// <summary>Spoken form: "windows control alt shift s". Modifier
     /// order: windows, control, alt, shift, then the key. Space-separated,
     /// lowercase.</summary>
-    public string DisplayName()
+    public string DisplayName() => DisplayName(KeyboardConvention.Windows);
+
+    /// <summary>Spoken form under a convention. Windows: "windows control
+    /// alt shift s". Mac names the keys the modifiers are there, in the
+    /// order macOS menus list them: "control option shift command s"
+    /// (Win, Alt, Shift, Ctrl).</summary>
+    public string DisplayName(KeyboardConvention convention)
     {
         var result = new System.Text.StringBuilder();
-        if (Win) result.Append("windows ");
-        if (Ctrl) result.Append("control ");
-        if (Alt) result.Append("alt ");
-        if (Shift) result.Append("shift ");
+        if (convention == KeyboardConvention.Mac)
+        {
+            if (Win) result.Append("control ");
+            if (Alt) result.Append("option ");
+            if (Shift) result.Append("shift ");
+            if (Ctrl) result.Append("command ");
+        }
+        else
+        {
+            if (Win) result.Append("windows ");
+            if (Ctrl) result.Append("control ");
+            if (Alt) result.Append("alt ");
+            if (Shift) result.Append("shift ");
+        }
         result.Append(Key.DisplayName());
         return result.ToString();
     }
@@ -413,20 +446,27 @@ public readonly record struct KeyCombo(Key Key, bool Ctrl, bool Alt, bool Shift,
     /// like Ctrl+Tab or Escape that merely might collide with a cancel
     /// widget, is at most a soft conflict for the host to warn about (see
     /// <see cref="CautionReason"/> and <see cref="Widget.ReservesKey"/>).</summary>
-    public string? ReservedReason
+    public string? ReservedReason => ReservedReasonUnder(KeyboardConvention.Windows);
+
+    /// <summary><see cref="ReservedReason"/> under a convention. The Mac
+    /// convention moves tree navigation from Alt+arrows to Command+Option+arrows
+    /// (Ctrl+Alt+arrows in combo terms), since Option+Left/Right moves by
+    /// word there.</summary>
+    public string? ReservedReasonUnder(KeyboardConvention convention)
     {
-        get
-        {
-            // Plain Tab / Shift+Tab: the focus ring must always work.
-            if (Key == Key.Tab && !Ctrl && !Alt && !Win)
-                return "Tab is reserved for moving between widgets";
-            // Alt+arrows: hierarchy navigation. The Windows key takes a
-            // combo out of it.
-            if (Alt && !Ctrl && !Shift && !Win
-                && (Key == Key.Up || Key == Key.Down || Key == Key.Left || Key == Key.Right))
-                return "Alt plus arrows is reserved for tree navigation";
-            return null;
-        }
+        // Plain Tab / Shift+Tab: the focus ring must always work.
+        if (Key == Key.Tab && !Ctrl && !Alt && !Win)
+            return "Tab is reserved for moving between widgets";
+        var arrow = Key == Key.Up || Key == Key.Down || Key == Key.Left || Key == Key.Right;
+        // The Windows key (Control under the Mac convention) takes a
+        // combo out of tree navigation.
+        if (convention == KeyboardConvention.Mac)
+            return arrow && Alt && Ctrl && !Shift && !Win
+                ? "Command Option plus arrows is reserved for tree navigation"
+                : null;
+        return arrow && Alt && !Ctrl && !Shift && !Win
+            ? "Alt plus arrows is reserved for tree navigation"
+            : null;
     }
 
     /// <summary>If the combo is bindable but shared with the framework, the
@@ -435,13 +475,15 @@ public readonly record struct KeyCombo(Key Key, bool Ctrl, bool Alt, bool Shift,
     /// combo is matched before any host binding, so a binding there works
     /// everywhere except where a widget in the active layer claims the
     /// letter, and does that widget's shortcut instead.</summary>
-    public string? CautionReason
+    public string? CautionReason => CautionReasonUnder(KeyboardConvention.Windows);
+
+    /// <summary><see cref="CautionReason"/> under a convention, which
+    /// names Alt as macOS does under the Mac one.</summary>
+    public string? CautionReasonUnder(KeyboardConvention convention)
     {
-        get
-        {
-            if (Alt && !Ctrl && !Shift && !Win && Key.IsChar(out var c) && char.IsAsciiLetter(c))
-                return "where a widget has alt plus this letter as its shortcut, that comes first";
+        if (!(Alt && !Ctrl && !Shift && !Win && Key.IsChar(out var c) && char.IsAsciiLetter(c)))
             return null;
-        }
+        var alt = convention == KeyboardConvention.Mac ? "option" : "alt";
+        return $"where a widget has {alt} plus this letter as its shortcut, that comes first";
     }
 }
