@@ -50,18 +50,28 @@ public abstract class PullAudioSource : IDisposable
         {
             if (_handle == IntPtr.Zero)
             {
-                _self = GCHandle.Alloc(this);
-                _handle = NativeMethods.cosmos_pull_ds_create(
-                    Channels, SampleRate, LengthFrames,
-                    &ReadThunk, &SeekThunk, GCHandle.ToIntPtr(_self));
+                _handle = CreateNative();
                 if (_handle == IntPtr.Zero)
                 {
-                    _self.Free();
+                    if (_self.IsAllocated)
+                        _self.Free();
                     throw new AudioException("failed to create pull data source");
                 }
             }
             return _handle;
         }
+    }
+
+    /// <summary>Makes the native source. The managed one calls back
+    /// into <see cref="Read"/> and <see cref="Seek"/>;
+    /// <see cref="NativeAudioSource"/> hands over native functions and
+    /// never comes back here.</summary>
+    private protected virtual unsafe IntPtr CreateNative()
+    {
+        _self = GCHandle.Alloc(this);
+        return NativeMethods.cosmos_pull_ds_create(
+            Channels, SampleRate, LengthFrames,
+            &ReadThunk, &SeekThunk, GCHandle.ToIntPtr(_self));
     }
 
     [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
@@ -101,7 +111,8 @@ public abstract class PullAudioSource : IDisposable
         {
             NativeMethods.cosmos_pull_ds_destroy(_handle);
             _handle = IntPtr.Zero;
-            _self.Free();
+            if (_self.IsAllocated)
+                _self.Free();
         }
         GC.SuppressFinalize(this);
     }
