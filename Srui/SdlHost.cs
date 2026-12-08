@@ -108,6 +108,39 @@ public sealed partial class SdlHost : IDisposable, ISystemHotkeys
                 InstallWindowProc();
             }
         }
+        if (OperatingSystem.IsMacOS())
+            FreeMenuKeys();
+    }
+
+    /// <summary>The menu bar SDL makes on macOS claims Command+W (Close)
+    /// and Command+M (Minimize), and a menu's key is taken before the
+    /// window sees the press; under the Mac convention those are a
+    /// program's Ctrl+W and Ctrl+M, which would close or minimize the
+    /// window instead of reaching its bindings. The two items stay in
+    /// the menu without their keys. Quit (Command+Q) and Hide
+    /// (Command+H) keep theirs, as every Mac program's do.</summary>
+    private static void FreeMenuKeys()
+    {
+        var app = ObjC.Send(ObjC.objc_getClass("NSApplication"), ObjC.Sel("sharedApplication"));
+        var bar = ObjC.Send(app, ObjC.Sel("mainMenu"));
+        if (bar == IntPtr.Zero)
+            return;
+        var none = ObjC.NSString("");
+        var count = (long)ObjC.Send(bar, ObjC.Sel("numberOfItems"));
+        for (long i = 0; i < count; i++)
+        {
+            var menu = ObjC.Send(ObjC.Send(bar, ObjC.Sel("itemAtIndex:"), (IntPtr)i), ObjC.Sel("submenu"));
+            if (menu == IntPtr.Zero)
+                continue;
+            var items = (long)ObjC.Send(menu, ObjC.Sel("numberOfItems"));
+            for (long j = 0; j < items; j++)
+            {
+                var item = ObjC.Send(menu, ObjC.Sel("itemAtIndex:"), (IntPtr)j);
+                var action = ObjC.Send(item, ObjC.Sel("action"));
+                if (action == ObjC.Sel("performClose:") || action == ObjC.Sel("performMiniaturize:"))
+                    ObjC.Send(item, ObjC.Sel("setKeyEquivalent:"), none);
+            }
+        }
     }
 
     public void Dispose()
