@@ -125,6 +125,8 @@ public sealed partial class SdlHost : IDisposable, ISystemHotkeys
                 Carbon.RemoveEventHandler(_carbonHandler);
                 _carbonHandler = IntPtr.Zero;
             }
+            if (OperatingSystem.IsMacOS())
+                RemoveIcon();
             if (_hwnd != IntPtr.Zero)
             {
                 RemoveIcon();
