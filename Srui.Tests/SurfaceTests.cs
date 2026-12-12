@@ -752,6 +752,35 @@ public class KeyBindingTests
     }
 
     [Fact]
+    public void AModifiersOwnFlagIsNoPartOfItsCombo()
+    {
+        var ui = new TestApp();
+        var arena = new CustomWidget(ui.App, "Arena");
+        var (bare, flagged, both) = (0, 0, 0);
+        arena.BindKey(KeyCombo.Plain(Key.Shift), KeyPhase.Press, () => bare++);
+        arena.BindKey(KeyCombo.WithCtrl(Key.Ctrl), KeyPhase.Press, () => flagged++);
+        // Both spellings, as programs bound them while only one matched a keyboard: one binding.
+        arena.BindKey(KeyCombo.Plain(Key.Alt), KeyPhase.Press, () => both++);
+        arena.BindKey(KeyCombo.WithAlt(Key.Alt), KeyPhase.Press, () => both++);
+        arena.Focus();
+        ui.Drain();
+
+        // As a keyboard reports it, with the flag, and as a combo is written, without.
+        Assert.True(ui.App.HandleKey(new KeyInput(Key.Shift.Code, Mods.Shift, KeyPhase.Press)));
+        ui.App.HandleKey(new KeyInput(Key.Shift.Code, Mods.None, KeyPhase.Release));
+        Assert.True(ui.App.HandleKey(new KeyInput(Key.Shift.Code, Mods.None, KeyPhase.Press)));
+        Assert.Equal(2, bare);
+        Assert.True(ui.App.HandleKey(new KeyInput(Key.Ctrl.Code, Mods.Ctrl, KeyPhase.Press)));
+        Assert.True(ui.App.HandleKey(new KeyInput(Key.Ctrl.Code, Mods.None, KeyPhase.Press)));
+        Assert.Equal(2, flagged);
+        Assert.True(ui.App.HandleKey(new KeyInput(Key.Alt.Code, Mods.Alt, KeyPhase.Press)));
+        Assert.Equal(1, both);
+        // Another modifier held with it is still part of the combo.
+        Assert.False(ui.App.HandleKey(new KeyInput(Key.Shift.Code, Mods.Shift | Mods.Ctrl, KeyPhase.Press)));
+        Assert.True(arena.UnbindKey(KeyCombo.WithShift(Key.Shift), KeyPhase.Press));
+    }
+
+    [Fact]
     public void PressMatchesExactComboReleaseMatchesKeyAlone()
     {
         var ui = new TestApp();

@@ -314,7 +314,18 @@ public abstract partial class Widget : Element, IWidgetContainer
 
     // ── Physical key bindings (the game-input stream) ──
 
-    private List<(uint Key, Mods Mods, KeyPhase Phase, Action Handler)>? _keyBindings;
+    private List<(uint Key, Mods Mods, KeyPhase Phase, Action Handler, bool Own)>? _keyBindings;
+
+    /// <summary>The flag a modifier key sets by going down: Shift's own
+    /// is Shift. A keyboard reports a modifier's press with that flag
+    /// already set, and a combo written by hand leaves it out, so
+    /// bindings and transitions are compared without it.</summary>
+    private static Mods OwnFlag(uint key) =>
+        key == Key.Shift.Code ? Mods.Shift
+        : key == Key.Ctrl.Code ? Mods.Ctrl
+        : key == Key.Alt.Code ? Mods.Alt
+        : key == Key.Win.Code ? Mods.Win
+        : Mods.None;
 
     /// <summary>Bind a handler to a physical key transition delivered
     /// while this widget is focused — game-style input, independent of
@@ -324,7 +335,11 @@ public abstract partial class Widget : Element, IWidgetContainer
     /// match the exact combo (plain q and shift+q are distinct bindings);
     /// Release matches the key alone, so a modifier pressed mid-hold
     /// cannot orphan the release. Throws ArgumentException on a Release
-    /// combo with modifiers.</summary>
+    /// combo with modifiers. A modifier key's own flag is no part of its
+    /// combo: Shift going down is bare Shift, however the keyboard
+    /// reports it, and "shift+Shift" binds the same thing. Binding both
+    /// spellings, as programs did while only the second matched a real
+    /// keyboard, is one binding, the first given.</summary>
     public void BindKey(KeyCombo combo, KeyPhase phase, Action handler)
     {
         var (key, mods) = combo.ToFlat();
@@ -332,7 +347,13 @@ public abstract partial class Widget : Element, IWidgetContainer
             throw new ArgumentException(
                 $"release bindings match the key regardless of modifiers; bind the bare key instead of \"{combo.ToConfigString()}\"",
                 nameof(combo));
-        (_keyBindings ??= []).Add((key, mods, phase, handler));
+        var own = (mods & OwnFlag(key)) != 0;
+        mods &= ~OwnFlag(key);
+        _keyBindings ??= [];
+        // The other spelling of a binding that is already there.
+        if (_keyBindings.Exists(b => b.Key == key && b.Mods == mods && b.Phase == phase && b.Own != own))
+            return;
+        _keyBindings.Add((key, mods, phase, handler, own));
     }
 
     /// <summary>Remove every handler bound to this combo and phase.
@@ -342,6 +363,7 @@ public abstract partial class Widget : Element, IWidgetContainer
         if (_keyBindings is null)
             return false;
         var (key, mods) = combo.ToFlat();
+        mods &= ~OwnFlag(key);
         return _keyBindings.RemoveAll(b =>
             b.Phase == phase && b.Key == key && (phase == KeyPhase.Release || b.Mods == mods)) > 0;
     }
@@ -353,6 +375,8 @@ public abstract partial class Widget : Element, IWidgetContainer
         if (_keyBindings is null)
             return false;
         var handled = false;
+        // A modifier going down says so in its own flag, which is not part of the combo.
+        var held = input.Mods & ~OwnFlag(input.Key);
         // Snapshot: handlers may bind/unbind while we iterate.
         foreach (var b in _keyBindings.ToArray())
         {
@@ -360,7 +384,7 @@ public abstract partial class Widget : Element, IWidgetContainer
                 continue;
             var matches = input.Phase == KeyPhase.Release
                 ? b.Key == input.Key
-                : b.Key == input.Key && b.Mods == input.Mods;
+                : b.Key == input.Key && b.Mods == held;
             if (matches)
             {
                 b.Handler();
