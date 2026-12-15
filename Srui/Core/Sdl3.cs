@@ -164,6 +164,28 @@ internal static class Sdl3
         [MarshalAs(UnmanagedType.LPUTF8Str)] string name,
         [MarshalAs(UnmanagedType.LPUTF8Str)] string value);
 
+    // The tray (SDL_tray.h), used on macOS only, where it is an
+    // NSStatusItem in the menu bar (SystemTray.cs).
+    public const uint TrayEntryButton = 0x00000001;
+
+    [DllImport(Dll)]
+    public static extern IntPtr SDL_CreateTray(IntPtr icon, [MarshalAs(UnmanagedType.LPUTF8Str)] string tooltip);
+
+    [DllImport(Dll)]
+    public static extern void SDL_DestroyTray(IntPtr tray);
+
+    [DllImport(Dll)]
+    public static extern IntPtr SDL_CreateTrayMenu(IntPtr tray);
+
+    /// <summary>A null label makes a separator.</summary>
+    [DllImport(Dll)]
+    public static extern IntPtr SDL_InsertTrayEntryAt(IntPtr menu, int pos,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string? label, uint flags);
+
+    [DllImport(Dll)]
+    public static extern unsafe void SDL_SetTrayEntryCallback(IntPtr entry,
+        delegate* unmanaged[Cdecl]<IntPtr, IntPtr, void> callback, IntPtr userdata);
+
     [DllImport(Dll)]
     public static extern IntPtr SDL_GetClipboardText();
 

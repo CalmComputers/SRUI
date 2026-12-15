@@ -143,7 +143,7 @@ public sealed partial class SdlHost : ISystemTray
             _menuAt = ((short)(wParam & 0xFFFF), (short)((wParam >> 16) & 0xFFFF));
     }
 
-    private bool TrayPending => _trayActivated || _menuAt is not null;
+    private bool TrayPending => _trayActivated || _menuAt is not null || _chosen is not null;
 
     private void DrainTray(List<HostEvent> output)
     {
@@ -151,6 +151,11 @@ public sealed partial class SdlHost : ISystemTray
         {
             _trayActivated = false;
             output.Add(new HostEvent.TrayActivated());
+        }
+        if (_chosen is { } picked)
+        {
+            _chosen = null;
+            output.Add(new HostEvent.TrayCommand(picked));
         }
         if (_menuAt is (var x, var y))
         {
@@ -230,6 +235,8 @@ public sealed partial class SdlHost : ISystemTray
     /// <inheritdoc/>
     public string? ShowIcon(string tooltip, IReadOnlyList<TrayMenuItem> menu)
     {
+        if (OperatingSystem.IsMacOS())
+            return ShowMenuBarIcon(tooltip, menu);
         if (_hwnd == IntPtr.Zero)
             return "the system tray is not available here";
         _tooltip = tooltip;
@@ -247,6 +254,11 @@ public sealed partial class SdlHost : ISystemTray
         if (!_hasIcon)
             return;
         _hasIcon = false;
+        if (OperatingSystem.IsMacOS())
+        {
+            RemoveMenuBarIcon();
+            return;
+        }
         var data = IconData();
         Shell32.NotifyIcon(Shell32.NimDelete, ref data);
     }
@@ -268,4 +280,117 @@ public sealed partial class SdlHost : ISystemTray
 
     /// <inheritdoc/>
     public bool IsWindowHidden => _windowHidden;
+
+    // ---- macOS: the menu bar ----
+    //
+    // The Mac's notification area is the right of the menu bar, where an
+    // icon (an NSStatusItem) opens its menu on a click and VoiceOver
+    // reaches it with VO+M twice. SDL's tray is that item, and serves
+    // here: the keyboard activation it drops on Windows has no
+    // counterpart on the Mac. There is no activating the icon apart from
+    // its menu, so the menu's first item is the activation, and the
+    // program's items follow a separator.
+
+    /// <summary>The host whose menu bar icon is up, for the menu's
+    /// callback; static for the reason <see cref="_hooked"/> is.</summary>
+    private static SdlHost? _trayHost;
+
+    private IntPtr _tray;
+
+    /// <summary>The menu bar icon's menu entry ids, by position: the
+    /// activation, then <see cref="_menu"/>'s items.</summary>
+    private const nint ActivateEntry = -1;
+
+    private unsafe string? ShowMenuBarIcon(string tooltip, IReadOnlyList<TrayMenuItem> menu)
+    {
+        RemoveMenuBarIcon();
+        _tooltip = tooltip;
+        _menu = menu.ToArray();
+        var tray = Sdl3.SDL_CreateTray(IntPtr.Zero, tooltip);
+        if (tray == IntPtr.Zero)
+            return "the menu bar did not take the icon";
+        if (!DressMenuBarIcon(tray, tooltip))
+        {
+            Sdl3.SDL_DestroyTray(tray);
+            return "the menu bar did not take the icon";
+        }
+        var trayMenu = Sdl3.SDL_CreateTrayMenu(tray);
+        var pos = 0;
+        AddEntry(trayMenu, pos++, $"Show {tooltip}", ActivateEntry);
+        if (_menu.Count > 0)
+            Sdl3.SDL_InsertTrayEntryAt(trayMenu, pos++, null, Sdl3.TrayEntryButton);
+        for (var i = 0; i < _menu.Count; i++)
+            AddEntry(trayMenu, pos++, _menu[i].Label, i);
+        _tray = tray;
+        _trayHost = this;
+        _hasIcon = true;
+        return null;
+
+        static void AddEntry(IntPtr trayMenu, int pos, string label, nint index)
+        {
+            var entry = Sdl3.SDL_InsertTrayEntryAt(trayMenu, pos, label, Sdl3.TrayEntryButton);
+            if (entry != IntPtr.Zero)
+                Sdl3.SDL_SetTrayEntryCallback(entry, &OnMenuBarEntry, index);
+        }
+    }
+
+    /// <summary>Gives the status item what SDL has no function for: the
+    /// program's own icon, sized for the menu bar, and the tooltip as its
+    /// accessible name, so VoiceOver says the program rather than
+    /// "button". The item is the second pointer of SDL's SDL_Tray
+    /// (src/tray/cocoa/SDL_tray.m, after the NSStatusBar), checked to be
+    /// an NSStatusItem before anything is sent to it; false when it is
+    /// not, as a different SDL would make it.</summary>
+    private static bool DressMenuBarIcon(IntPtr tray, string tooltip)
+    {
+        var item = Marshal.ReadIntPtr(tray, IntPtr.Size);
+        if (!ObjC.IsKindOf(item, "NSStatusItem"))
+            return false;
+        var button = ObjC.Send(item, ObjC.Sel("button"));
+        if (button == IntPtr.Zero)
+            return false;
+        var app = ObjC.Send(ObjC.objc_getClass("NSApplication"), ObjC.Sel("sharedApplication"));
+        var icon = ObjC.Send(app, ObjC.Sel("applicationIconImage"));
+        if (icon != IntPtr.Zero)
+        {
+            icon = ObjC.Send(icon, ObjC.Sel("copy"));
+            ObjC.SendSize(icon, ObjC.Sel("setSize:"), 18, 18);
+            ObjC.Send(button, ObjC.Sel("setImage:"), icon);
+            ObjC.Send(icon, ObjC.Sel("release"));
+        }
+        ObjC.Send(button, ObjC.Sel("setAccessibilityLabel:"), ObjC.NSString(tooltip));
+        return true;
+    }
+
+    private void RemoveMenuBarIcon()
+    {
+        if (_tray != IntPtr.Zero)
+            Sdl3.SDL_DestroyTray(_tray);
+        _tray = IntPtr.Zero;
+        if (_trayHost == this)
+            _trayHost = null;
+    }
+
+    /// <summary>A menu bar menu choice, called inside SDL's pump, which is
+    /// our wait; recorded for <see cref="DrainTray"/> like the Windows
+    /// notifications.</summary>
+    [UnmanagedCallersOnly(CallConvs = new[] { typeof(CallConvCdecl) })]
+    private static void OnMenuBarEntry(IntPtr userdata, IntPtr entry)
+    {
+        try
+        {
+            if (_trayHost is not { } host)
+                return;
+            if (userdata == ActivateEntry)
+                host._trayActivated = true;
+            else if ((int)userdata < host._menu.Count)
+                host._chosen = host._menu[(int)userdata].Id;
+        }
+        catch
+        {
+        }
+    }
+
+    /// <summary>A menu bar menu choice not yet drained.</summary>
+    private int? _chosen;
 }
