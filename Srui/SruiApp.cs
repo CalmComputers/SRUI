@@ -217,6 +217,10 @@ public sealed class SruiApp : IWidgetContainer, IDisposable
     /// app already carries the system clipboard).</summary>
     public void SetClipboard(IClipboard clipboard) => Engine.SetClipboard(clipboard);
 
+    /// <summary>The clipboard in use, for a widget that handles a paste
+    /// itself rather than leaving it to an edit box.</summary>
+    public IClipboard Clipboard => Engine.Clipboard;
+
     public void Dispose()
     {
         if (!_sharedAudio)
