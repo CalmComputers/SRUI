@@ -1,8 +1,8 @@
 # Builds, tests, AOT-checks, and packs SRUI on both supported platforms.
 #
-# Windows uses the prebuilt DLLs in native/out.zip, since build-native.ps1
-# needs a machine-specific clang-cl/MSVC toolchain; macOS builds its natives
-# from source with native/build-native.sh. Each job ends by packing that
+# Both build their natives from source: Windows with native/build-native.ps1,
+# on the runner's own Visual Studio (C++ and Clang tools, Windows SDK), and
+# macOS with native/build-native.sh. Each job ends by packing that
 # platform's natives, which is what a consumer's restore would see.
 name: CI
 
@@ -19,9 +19,13 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 10.0.x
-      - name: Stage prebuilt native DLLs
+      # prism needs CMake 4.1+ for clang-cl's C23, newer than Visual
+      # Studio's own; the rest of the toolchain is the runner's Visual Studio.
+      - name: Install CMake
+        run: python -m pip install "cmake>=4.1"
+      - name: Build native libraries
         shell: pwsh
-        run: Expand-Archive native/out.zip -DestinationPath native -Force
+        run: ./native/build-native.ps1
       - name: Build
         run: dotnet build Srui.slnx -c Release
       - name: Test

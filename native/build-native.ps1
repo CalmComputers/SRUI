@@ -11,10 +11,18 @@
 # The DLLs are optimized C/C++ regardless of the .NET configuration, so
 # there is one output directory, not a debug/release pair.
 #
-# Machine-specific defaults are overridable via env vars:
-#   SRUI_CMAKE    — cmake.exe (needs C23/clang-cl support; 3.20+)
+# Needs Visual Studio (any edition, or Build Tools) with the C++ workload
+# and its "C++ Clang tools for Windows" component, and a Windows 10/11 SDK.
+# Each tool is found in this order: its env var, then for cmake and ninja
+# the PATH, then the newest Visual Studio that vswhere reports (which
+# carries all four, CMake and Ninja with its CMake component). A cmake
+# older than 4.1 is passed over: prism asks clang-cl for C23, and 3.31,
+# the one Visual Studio 2022 carries, does not know how; MSYS2's or
+# Kitware's current release does.
+#   SRUI_CMAKE    — cmake.exe (4.1+)
 #   SRUI_NINJA    — ninja.exe
-#   SRUI_CLANG_CL — clang-cl.exe
+#   SRUI_CLANG_CL — clang-cl.exe (Visual Studio's own; the PATH is not
+#                   searched, since MSYS2's would pass for it)
 #   SRUI_VCVARS   — vcvars64.bat
 #   PRISM_MIDL    — midl.exe (default: newest Windows Kits 10 x64 midl,
 #                   which vcvars lets find cl.exe for the NVDA stub)
@@ -23,12 +31,47 @@ $ErrorActionPreference = 'Stop'
 
 $native = $PSScriptRoot
 
-function Default($value, $fallback) { if ($value) { $value } else { $fallback } }
+# The newest Visual Studio with the x64 C++ tools, Build Tools included.
+$vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+$vs = $null
+if (Test-Path $vswhere) {
+    $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath |
+        Select-Object -First 1
+}
 
-$cmake = Default $env:SRUI_CMAKE 'C:\msys64\clang64\bin\cmake.exe'
-$ninja = Default $env:SRUI_NINJA 'C:\msys64\clang64\bin\ninja.exe'
-$clangCl = Default $env:SRUI_CLANG_CL 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Tools\Llvm\x64\bin\clang-cl.exe'
-$vcvars = Default $env:SRUI_VCVARS 'C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\VC\Auxiliary\Build\vcvars64.bat'
+# The first candidate that is set and exists, else a refusal that says
+# what to install or which variable to set.
+function Find-Tool($name, $variable, [string[]]$candidates) {
+    foreach ($candidate in $candidates) {
+        if ($candidate -and (Test-Path $candidate)) { return $candidate }
+    }
+    throw "$name not found: install Visual Studio's C++ workload with its Clang tools, or set $variable"
+}
+
+function On-Path($exe) { (Get-Command $exe -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source }
+
+function In-Vs($relative) { if ($vs) { Join-Path $vs $relative } }
+
+$vsCMake = 'Common7\IDE\CommonExtensions\Microsoft\CMake'
+function CMake-Version($exe) {
+    $line = & $exe --version 2>$null | Select-Object -First 1
+    if ($line -match '(\d+\.\d+(\.\d+)?)') { [version]$Matches[1] }
+}
+
+$cmakeCandidates = @($env:SRUI_CMAKE, (On-Path 'cmake.exe'), (In-Vs "$vsCMake\CMake\bin\cmake.exe")) |
+    Where-Object { $_ -and (Test-Path $_) }
+$cmake = $cmakeCandidates | Where-Object { (CMake-Version $_) -ge [version]'4.1' } | Select-Object -First 1
+if (-not $cmake) {
+    $seen = ($cmakeCandidates | ForEach-Object { "$_ ($(CMake-Version $_))" }) -join ', '
+    throw "cmake 4.1 or later not found (seen: $(if ($seen) { $seen } else { 'none' })): install a current CMake or set SRUI_CMAKE"
+}
+$ninja = Find-Tool 'ninja.exe' 'SRUI_NINJA' @($env:SRUI_NINJA, (On-Path 'ninja.exe'), (In-Vs "$vsCMake\Ninja\ninja.exe"))
+$clangCl = Find-Tool 'clang-cl.exe' 'SRUI_CLANG_CL' @($env:SRUI_CLANG_CL, (In-Vs 'VC\Tools\Llvm\x64\bin\clang-cl.exe'))
+$vcvars = Find-Tool 'vcvars64.bat' 'SRUI_VCVARS' @($env:SRUI_VCVARS, (In-Vs 'VC\Auxiliary\Build\vcvars64.bat'))
+Write-Host "cmake:    $cmake"
+Write-Host "ninja:    $ninja"
+Write-Host "clang-cl: $clangCl"
+Write-Host "vcvars:   $vcvars"
 
 # Newest installed Windows Kits 10 x64 midl.exe unless overridden.
 $midl = $env:PRISM_MIDL
@@ -64,6 +107,8 @@ $prismBuild = Join-Path $buildRoot 'prism'
 $bat = Join-Path $buildRoot 'build-native.bat'
 $lines = @(
     '@echo off'
+    ':: vcvars calls vswhere by name, and says so when it is not on the PATH'
+    "set `"PATH=%PATH%;$(Split-Path -Parent $vswhere)`""
     "call `"$vcvars`" >nul || exit /b 1"
     ':: cosmos — MSVC cl via Ninja'
     "`"$cmake`" -S `"$(Fwd $cosmosSrc)`" -B `"$(Fwd $cosmosBuild)`" -G Ninja -DCMAKE_BUILD_TYPE=Release `"-DCMAKE_MAKE_PROGRAM=$(Fwd $ninja)`" || exit /b 1"
