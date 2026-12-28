@@ -116,6 +116,16 @@ public abstract partial class Widget : Element, IWidgetContainer
     {
     }
 
+    /// <summary>The tick end has composed this widget's reading: the
+    /// events from <paramref name="start"/> on are what the user is
+    /// about to hear of its state, in full when
+    /// <paramref name="arrival"/>. For a fact that depends on what was
+    /// heard before rather than on what is, which a field cannot
+    /// carry.</summary>
+    internal virtual void OnReading(List<AccessibilityEvent> tick, int start, bool arrival)
+    {
+    }
+
     /// <summary>Remove this widget's node (and everything created inside
     /// it) from the tree. Focus recovers if it was inside. The object
     /// stays readable but mutations no longer land anywhere.</summary>

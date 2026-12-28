@@ -160,6 +160,39 @@ internal sealed class EditorState
     /// masked when the editor is; no words of its own.</summary>
     public string CurrentLineValue() => Spoken(TextNav.CurrentLineText(Rope, Cursor));
 
+    // ── Indentation ──
+
+    private Indentation _heardIndent;
+
+    /// <summary>The indentation the user last heard a line to have,
+    /// which is what the next line read is compared with. Unindented is
+    /// the default value, whatever unit came with it.</summary>
+    public Indentation HeardIndent
+    {
+        get => _heardIndent;
+        set => _heardIndent = value.Count == 0 ? default : value;
+    }
+
+    /// <summary>The line at a position is about to be read whole: its
+    /// indentation if that is news, null if it is what the last line
+    /// had. A line with nothing on it says nothing either way and
+    /// leaves the comparison alone, so a gap in an indented block is
+    /// not a step out and back in.</summary>
+    public Indentation? HearIndent(int pos)
+    {
+        if (!Multiline || Masked)
+            return null;
+        var line = TextNav.CurrentLineText(Rope, pos);
+        if (line.Length == 0)
+            return null;
+        var now = Indentation.Of(line);
+        var was = HeardIndent;
+        HeardIndent = now;
+        if (now == was)
+            return null;
+        return now.Count == 0 ? now with { Unit = was.Unit } : now;
+    }
+
     // ── Editing operations ──
 
     /// <summary>Insert a character at the cursor. Returns speech feedback.</summary>

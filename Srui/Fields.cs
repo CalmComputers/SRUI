@@ -213,6 +213,10 @@ public static class Fields
 
     public static readonly Field<bool> ReadOnly = new("ReadOnly");
     public static readonly Field<bool> Multiline = new("Multiline");
+    /// <summary>The indentation of the line a multiline editor's reading
+    /// carries, present only when it is not what the last line read had:
+    /// news rather than state, so no widget declares it.</summary>
+    public static readonly Field<Indentation?> Indent = new("Indent", before: Value);
     /// <summary>A password field: masked throughout, "protected" on
     /// focus.</summary>
     public static readonly Field<bool> Password = new("Password");

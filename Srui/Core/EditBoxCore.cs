@@ -25,10 +25,11 @@ internal static class EditBoxCore
         /// <summary>Consumed, but there was nothing to act on — a
         /// structured EditNoop the renderer turns into "No text",
         /// "Nothing to delete", and kin.</summary>
-        public static Result Noop(Widget widget, EditNoopKind kind, string? context = null)
+        public static Result Noop(
+            Widget widget, EditNoopKind kind, string? context = null, Indentation? indent = null)
         {
             var result = JustConsumed();
-            result.Events.Add(new AccessibilityEvent.EditNoop(widget, kind, context));
+            result.Events.Add(new AccessibilityEvent.EditNoop(widget, kind, context) { Indent = indent });
             return result;
         }
     }
@@ -118,6 +119,23 @@ internal static class EditBoxCore
         NavKind.LineEdge => CursorSpeakChar(editor, true),
         _ => editor.CurrentLine(),
     };
+
+    /// <summary>The indentation to report with <see cref="NavContext"/>:
+    /// only where that is a line.</summary>
+    private static Indentation? NavIndent(EditorState editor, NavKind kind) =>
+        kind is NavKind.LineUp or NavKind.LineDown or NavKind.TextEdge
+            ? editor.HearIndent(editor.Cursor)
+            : null;
+
+    /// <summary>The indentation to report with a stretch of text read
+    /// out as a selection: its first line's, when it holds the whole of
+    /// that line and is short enough to be read at all.</summary>
+    private static Indentation? SelectionIndent(EditorState editor, int start, int end) =>
+        end - start <= SpeechRenderer.SpeakLimit
+        && start == TextNav.LineStart(editor.Rope, start)
+        && end >= TextNav.LineEnd(editor.Rope, start)
+            ? editor.HearIndent(start)
+            : null;
 
     /// <summary>Word-echo separator: whitespace or ASCII punctuation.</summary>
     private static bool IsWordSeparator(char c) =>
@@ -257,7 +275,7 @@ internal static class EditBoxCore
                     RawGraphemeAtCursor(editor),
                     NavContext(editor, navKind),
                     ToGranularity(navKind),
-                    atEnd ? Boundary.Bottom : null));
+                    atEnd ? Boundary.Bottom : null) { Indent = NavIndent(editor, navKind) });
             }
             else
             {
@@ -266,7 +284,7 @@ internal static class EditBoxCore
                     RawGraphemeAtCursor(editor),
                     NavContext(editor, navKind),
                     ToGranularity(navKind),
-                    forward ? Boundary.Bottom : Boundary.Top));
+                    forward ? Boundary.Bottom : Boundary.Top) { Indent = NavIndent(editor, navKind) });
             }
             return result;
         }
@@ -310,14 +328,20 @@ internal static class EditBoxCore
                     : editor.Spoken(editor.SliceToString(selStart, selEnd));
                 result.Events.Add(new AccessibilityEvent.Selection(
                     widget, delta,
-                    isUnselecting ? SelectionKind.Unselected : SelectionKind.Selected));
+                    isUnselecting ? SelectionKind.Unselected : SelectionKind.Selected)
+                {
+                    Indent = selKind is NavKind.Char or NavKind.Word
+                        ? null
+                        : SelectionIndent(editor, selStart, selEnd),
+                });
                 return result;
             }
 
             return Result.Noop(
                 widget,
                 selForward ? EditNoopKind.SelectedToBottom : EditNoopKind.SelectedToTop,
-                NavContext(editor, selKind));
+                NavContext(editor, selKind),
+                NavIndent(editor, selKind));
         }
 
         // ── Select All ──
@@ -331,7 +355,10 @@ internal static class EditBoxCore
                 ? $"{length} characters"
                 : editor.Spoken(editor.Text());
             var result = Result.JustConsumed();
-            result.Events.Add(new AccessibilityEvent.Selection(widget, delta, SelectionKind.All));
+            result.Events.Add(new AccessibilityEvent.Selection(widget, delta, SelectionKind.All)
+            {
+                Indent = SelectionIndent(editor, 0, length),
+            });
             return result;
         }
 
@@ -480,7 +507,10 @@ internal static class EditBoxCore
                 var result = new Result { Consumed = true, Changed = true };
                 var selected = SelectedText(editor);
                 result.Events.Add(new AccessibilityEvent.UndoRedo(
-                    widget, selected ?? editor.CurrentLine(), selected is not null, redo));
+                    widget, selected ?? editor.CurrentLine(), selected is not null, redo)
+                {
+                    Indent = selected is null ? editor.HearIndent(editor.Cursor) : null,
+                });
                 return result;
             }
             default:

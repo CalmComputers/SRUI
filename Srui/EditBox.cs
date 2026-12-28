@@ -146,6 +146,41 @@ public partial class EditBox : Widget
             _editor.SelectAll();
     }
 
+    // ── Indentation ──
+
+    /// <summary>The indentation the user last heard a line of this box
+    /// to have. A line read whole reports its own only when it differs
+    /// (<see cref="SpeechVerbosity.Indent"/> says how); focus arriving
+    /// starts again from none. A program that announces an indentation
+    /// in words of its own sets this, so the next line read does not
+    /// say it twice.</summary>
+    public Indentation HeardIndent
+    {
+        get => _editor.HeardIndent;
+        set => _editor.HeardIndent = value;
+    }
+
+    /// <summary>The reading carries the current line: report its
+    /// indentation with it, if that is news. Anywhere the user arrives,
+    /// any indentation is.</summary>
+    internal override void OnReading(List<AccessibilityEvent> tick, int start, bool arrival)
+    {
+        if (arrival)
+            HeardIndent = default;
+        if (_editor.HasSelection)
+            return;                              // the selection is read, not the line
+        for (var i = start; i < tick.Count; i++)
+        {
+            if (tick[i] is AccessibilityEvent.FieldValue { Scope: FieldScope.Control } value
+                && ReferenceEquals(value.Field, Fields.Value))
+            {
+                if (_editor.HearIndent(_editor.Cursor) is { } indent)
+                    tick.Add(new AccessibilityEvent.FieldValue(this, Fields.Indent, indent, FieldScope.Control));
+                return;
+            }
+        }
+    }
+
     /// <summary>Select everything, announcing like Ctrl+A.</summary>
     public void SelectAll() => Nav(InputKind.SelectAll);
 

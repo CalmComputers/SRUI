@@ -131,13 +131,24 @@ public abstract record AccessibilityEvent(Widget? Source)
     /// nav was attempted past an edge and the cursor did not move.</summary>
     public sealed record TextNav(
         Widget Widget, string GraphemeAtCursor, string Context,
-        NavGranularity Granularity, Boundary? Edge) : AccessibilityEvent(Widget);
+        NavGranularity Granularity, Boundary? Edge) : AccessibilityEvent(Widget)
+    {
+        /// <summary>The line's indentation, when Context is a line and
+        /// it is not what the last line read had.</summary>
+        public Indentation? Indent { get; init; }
+    }
 
     /// <summary>Selection extended, contracted, cleared, or set-all.
     /// Delta is the text added to or removed from the selection (or
     /// "{n} characters" for large selections).</summary>
     public sealed record Selection(Widget Widget, string Delta, SelectionKind Kind)
-        : AccessibilityEvent(Widget);
+        : AccessibilityEvent(Widget)
+    {
+        /// <summary>The indentation of Delta's first line, when that
+        /// line is whole and it is not what the last line read
+        /// had.</summary>
+        public Indentation? Indent { get; init; }
+    }
 
     /// <summary>Clipboard operation completed.</summary>
     public sealed record Clipboard(Widget Widget, ClipboardOp Op) : AccessibilityEvent(Widget);
@@ -146,7 +157,11 @@ public abstract record AccessibilityEvent(Widget? Source)
     /// the spoken value at the restored state — the restored selection
     /// (Selected true) or the current line.</summary>
     public sealed record UndoRedo(Widget Widget, string Context, bool Selected, bool Redo)
-        : AccessibilityEvent(Widget);
+        : AccessibilityEvent(Widget)
+    {
+        /// <summary>As <see cref="TextNav.Indent"/>.</summary>
+        public Indentation? Indent { get; init; }
+    }
 
     /// <summary>The cursor of the focused widget landed on another item
     /// (<see cref="Widget.CurrentItem"/>). The item-scope
@@ -160,7 +175,11 @@ public abstract record AccessibilityEvent(Widget? Source)
     /// the spoken content at the cursor for the pinned-selection kinds,
     /// null otherwise.</summary>
     public sealed record EditNoop(Widget Widget, EditNoopKind Kind, string? Context = null)
-        : AccessibilityEvent(Widget);
+        : AccessibilityEvent(Widget)
+    {
+        /// <summary>As <see cref="TextNav.Indent"/>.</summary>
+        public Indentation? Indent { get; init; }
+    }
 
     /// <summary>Free-form announcement — the one place prose crosses
     /// from the program to the reader. Spoken in the order emitted,

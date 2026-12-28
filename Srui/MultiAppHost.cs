@@ -87,6 +87,7 @@ public sealed class MultiAppHost : IDisposable
         }
         _speechReader = new SpeechReader();
         _readers.Add(_speechReader);
+        _readers.Add(new IndentTones(() => Audio, _speechReader.Verbosity));
     }
 
     private MultiAppHost()

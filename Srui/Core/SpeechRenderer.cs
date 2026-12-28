@@ -76,6 +76,11 @@ public sealed class SpeechVerbosity
     /// widget produces no state at all, and under
     /// <see cref="RestoreAnnouncement.None"/> none ever does.</summary>
     public RestoreAnnouncement Restore = RestoreAnnouncement.Full;
+
+    /// <summary>How a multiline editor's indentation is reported as
+    /// lines are read. The words are the renderer's, the tones
+    /// <see cref="IndentTones"/>'s; off by default.</summary>
+    public IndentReading Indent = IndentReading.Off;
 }
 
 /// <summary>What a field renderer sees besides the value: the widget
@@ -180,10 +185,15 @@ public sealed class SpeechRenderer
         Register(Fields.ReadOnly, static (ctx, v) =>
             !ctx.Verbosity.Roles ? null : v ? "read only" : ctx.IsArrival ? null : "editable");
         Register(Fields.Multiline, static (ctx, v) => ctx.Verbosity.Roles && v ? "multi line" : null);
+        Register(Fields.Indent, static (ctx, v) => IndentWords(v, ctx.Verbosity));
         Register(Fields.Value, static (ctx, v) =>
         {
             if (ctx.Get(Fields.SelectedText) is not null)
                 return null;
+            // The indentation was just said: the line follows without
+            // it, and a line of nothing else has been read.
+            if (v is not null && IndentWords(ctx.Get(Fields.Indent), ctx.Verbosity) is not null)
+                return v.TrimStart(' ', '\t');
             // An empty line on a control (an edit box, a shortcut field
             // with no combo) is "blank"; an item's empty line is nothing.
             if (v is null || v.Length == 0)
@@ -498,7 +508,8 @@ public sealed class SpeechRenderer
                 };
             }
 
-            case AccessibilityEvent.TextNav(_, _, var context, _, var boundary):
+            case AccessibilityEvent.TextNav(_, _, var context, _, var boundary) nav:
+                context = Indented(nav.Indent, context, verbosity);
                 return boundary switch
                 {
                     Boundary.Top => $"Top, {context}",
@@ -506,7 +517,8 @@ public sealed class SpeechRenderer
                     _ => context,
                 };
 
-            case AccessibilityEvent.Selection(_, var delta, var kind):
+            case AccessibilityEvent.Selection(_, var delta, var kind) selection:
+                delta = Indented(selection.Indent, delta, verbosity);
                 return kind switch
                 {
                     SelectionKind.Selected or SelectionKind.All => $"{delta} selected",
@@ -522,7 +534,8 @@ public sealed class SpeechRenderer
                     _ => "Paste",
                 };
 
-            case AccessibilityEvent.EditNoop(_, var kind, var context):
+            case AccessibilityEvent.EditNoop(_, var kind, var context) noop:
+                context = Indented(noop.Indent, context ?? "", verbosity);
                 return kind switch
                 {
                     EditNoopKind.NoText => "No text",
@@ -536,8 +549,8 @@ public sealed class SpeechRenderer
 
             // Where the user now stands — the selection that came back,
             // or the line as it now reads.
-            case AccessibilityEvent.UndoRedo(_, var context, var selected, _):
-                return selected ? $"selected {context}" : context;
+            case AccessibilityEvent.UndoRedo(_, var context, var selected, _) undo:
+                return selected ? $"selected {context}" : Indented(undo.Indent, context, verbosity);
 
             case AccessibilityEvent.Announce(var text, _):
                 return text;
@@ -545,6 +558,34 @@ public sealed class SpeechRenderer
             default:
                 return null;
         }
+    }
+
+    /// <summary>An indentation in words: "tab", "2 tab", "no tab". Null
+    /// when there is none to report or the verbosity keeps it out of
+    /// speech.</summary>
+    private static string? IndentWords(Indentation? indent, SpeechVerbosity verbosity)
+    {
+        if (indent is not (var count, var unit)
+            || verbosity.Indent is not (IndentReading.Speech or IndentReading.SpeechAndTones))
+            return null;
+        var name = unit == IndentUnit.Tab ? "tab" : "space";
+        return count switch
+        {
+            0 => $"no {name}",
+            1 => name,
+            _ => $"{count} {name}",
+        };
+    }
+
+    /// <summary>A line with its indentation said before it in place of
+    /// the whitespace itself, or as it is when there is nothing to
+    /// say.</summary>
+    private static string Indented(Indentation? indent, string line, SpeechVerbosity verbosity)
+    {
+        if (IndentWords(indent, verbosity) is not { } words)
+            return line;
+        var rest = line.TrimStart(' ', '\t');
+        return rest.Length == 0 ? words : $"{words} {rest}";
     }
 
     /// <summary>Speak a character with punctuation expansion and case

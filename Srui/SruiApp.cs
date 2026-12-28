@@ -196,6 +196,7 @@ public sealed class SruiApp : IWidgetContainer, IDisposable
         KeyboardConvention = Host.Convention;
         _speechReader = new SpeechReader();
         _readers.Add(_speechReader);
+        _readers.Add(new IndentTones(() => Audio, _speechReader.Verbosity));
     }
 
     private SruiApp()

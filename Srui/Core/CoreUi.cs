@@ -926,6 +926,7 @@ internal sealed class CoreUi
             tick.RemoveAll(e => e is not AccessibilityEvent.Announce);
         }
 
+        var reading = tick.Count;
         if (speak && full)
         {
             // The landing is the whole utterance: what the arriving
@@ -934,6 +935,7 @@ internal sealed class CoreUi
             // not: an announcement of its own is heard before it.
             if (moved && tick.Count > 0)
                 tick.RemoveAll(e => e is not AccessibilityEvent.Announce && ReferenceEquals(e.Source, owner));
+            reading = tick.Count;
             tick.Add(new AccessibilityEvent.FocusArrived(owner, arrival,
                 arrival == FocusCause.LayerRestore ? [] : ContextFor(focus, from, withLabels)));
             // A field suppressed since the landing was voiced by
@@ -964,6 +966,8 @@ internal sealed class CoreUi
                 EmitDeltas(tick, owner, itemFields, baseItemFields, FieldScope.Item, false);
             }
         }
+        if (speak)
+            owner.OnReading(tick, reading, full);
 
         _heardFocus = focus;
         _heardControl = control;
