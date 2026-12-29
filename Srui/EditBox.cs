@@ -148,6 +148,21 @@ public partial class EditBox : Widget
 
     // ── Indentation ──
 
+    /// <summary>For a multiline box of code: a line is entered at its
+    /// text, not its indentation. Up and Down from the start of a line's
+    /// text, or before it, land at the start of the next one's; from
+    /// further in they keep the column, but never land inside
+    /// indentation. Home goes to the start of the text, and from there to
+    /// the start of the line. Shift+Up and Shift+Down from the start of
+    /// the text select whole lines, indentation included, and text that
+    /// ends with a line break pastes there as whole lines, before the
+    /// indentation. Off by default.</summary>
+    public bool SkipIndentation
+    {
+        get => _editor.SkipIndentation;
+        set => _editor.SkipIndentation = value;
+    }
+
     /// <summary>The indentation the user last heard a line of this box
     /// to have. A line read whole reports its own only when it differs
     /// (<see cref="SpeechVerbosity.Indent"/> says how); focus arriving

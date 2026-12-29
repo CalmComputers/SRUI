@@ -17,6 +17,10 @@ internal sealed class EditorState
     public bool Multiline;
     public bool ReadOnly;
 
+    /// <summary>A code box: lines are entered at their text rather than
+    /// their indentation. See <see cref="EditBox.SkipIndentation"/>.</summary>
+    public bool SkipIndentation;
+
     /// <summary>A password field: every spoken form of the text - the
     /// value, typing echo, navigation, selection, undo - is one star
     /// per character, and copy and cut are refused. The text itself is
@@ -405,11 +409,14 @@ internal sealed class EditorState
         return TextNav.WordAt(Rope, Cursor);
     }
 
-    /// <summary>Move to the line start (Home).</summary>
+    /// <summary>Move to the line start (Home). Skipping indentation, to
+    /// the start of its text, and from there to the line start.</summary>
     public string MoveToLineStart()
     {
         Selection = null;
         var start = TextNav.LineStart(Rope, Cursor);
+        if (Multiline && SkipIndentation && TextNav.TextStart(Rope, Cursor) is var text && text != Cursor)
+            start = text;
         Cursor = start;
         PreferredColumn = null;
         return GraphemeSpeechAt(start);
@@ -454,17 +461,48 @@ internal sealed class EditorState
 
     private int CurrentColumn() => Cursor - TextNav.LineStart(Rope, Cursor);
 
+    /// <summary>The cursor is no further into its line than the start of
+    /// the text, in a box that skips indentation.</summary>
+    private bool AtTextStart() => SkipIndentation && Cursor <= TextNav.TextStart(Rope, Cursor);
+
+    /// <summary>The column Up and Down aim for. Column 0 stands for the
+    /// start of the text when indentation is skipped, so the cursor stays
+    /// there however deep each line is.</summary>
+    private int VerticalColumn() => PreferredColumn ?? (AtTextStart() ? 0 : CurrentColumn());
+
+    /// <summary>Put the cursor where Up or Down leads, past any
+    /// indentation it would land in when that is skipped. The column
+    /// aimed for is kept, except across a line of whitespace alone,
+    /// which like an empty one has no text to be a column of.</summary>
+    private void LandOnLine(int pos, int column)
+    {
+        Cursor = pos;
+        PreferredColumn = column;
+        if (!AtTextStart())
+            return;
+        Cursor = TextNav.TextStart(Rope, pos);
+        if (Cursor == TextNav.LineEnd(Rope, pos))
+            PreferredColumn = 0;
+    }
+
+    /// <summary>Where Shift+Up and Shift+Down select from, and the column
+    /// they aim for. A selection begun at the start of the text, when
+    /// indentation is skipped, is of whole lines, indentation
+    /// included.</summary>
+    private (int Anchor, int Column) VerticalSelectionStart() =>
+        !HasSelection && AtTextStart()
+            ? (TextNav.LineStart(Rope, Cursor), 0)
+            : (SelectionAnchor(), PreferredColumn ?? CurrentColumn());
+
     /// <summary>Move up one line (multiline only). Speaks the landed line.</summary>
     public string MoveLineUp()
     {
         if (!Multiline)
             return ReadAll();
         Selection = null;
-        var column = PreferredColumn ?? CurrentColumn();
-        if (TextNav.LineUp(Rope, Cursor, column) is (var pos, var newColumn))
+        if (TextNav.LineUp(Rope, Cursor, VerticalColumn()) is (var pos, var newColumn))
         {
-            Cursor = pos;
-            PreferredColumn = newColumn;
+            LandOnLine(pos, newColumn);
             var line = TextNav.CurrentLineText(Rope, pos);
             return line.Length == 0 ? "blank" : line;
         }
@@ -477,11 +515,9 @@ internal sealed class EditorState
         if (!Multiline)
             return ReadAll();
         Selection = null;
-        var column = PreferredColumn ?? CurrentColumn();
-        if (TextNav.LineDown(Rope, Cursor, column) is (var pos, var newColumn))
+        if (TextNav.LineDown(Rope, Cursor, VerticalColumn()) is (var pos, var newColumn))
         {
-            Cursor = pos;
-            PreferredColumn = newColumn;
+            LandOnLine(pos, newColumn);
             var line = TextNav.CurrentLineText(Rope, pos);
             return line.Length == 0 ? "blank" : line;
         }
@@ -582,8 +618,7 @@ internal sealed class EditorState
     {
         if (!Multiline)
             return SelectToLineStart();
-        var anchor = SelectionAnchor();
-        var column = PreferredColumn ?? CurrentColumn();
+        var (anchor, column) = VerticalSelectionStart();
         if (TextNav.LineUp(Rope, Cursor, column) is (var pos, var newColumn))
         {
             Cursor = pos;
@@ -598,8 +633,7 @@ internal sealed class EditorState
     {
         if (!Multiline)
             return SelectToLineEnd();
-        var anchor = SelectionAnchor();
-        var column = PreferredColumn ?? CurrentColumn();
+        var (anchor, column) = VerticalSelectionStart();
         if (TextNav.LineDown(Rope, Cursor, column) is (var pos, var newColumn))
         {
             Cursor = pos;
@@ -653,7 +687,12 @@ internal sealed class EditorState
             text = Multiline
                 ? text.Replace("\r\n", "\n")
                 : text.Replace('\n', ' ').Replace("\r", "");
-            Splice(Cursor, Cursor, text);
+            // Whole lines go before this one's indentation, not between
+            // it and its text.
+            var at = !hadSelection && Multiline && text.EndsWith('\n') && AtTextStart()
+                ? TextNav.LineStart(Rope, Cursor)
+                : Cursor;
+            Splice(at, at, text);
             Cursor += text.Length;
             Selection = null;
             PreferredColumn = null;

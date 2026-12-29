@@ -538,6 +538,18 @@ internal static class TextNav
         return end;
     }
 
+    /// <summary>The index where the text of the line containing
+    /// <paramref name="pos"/> begins, after its tabs and spaces; the line
+    /// end when it has nothing else.</summary>
+    public static int TextStart(Rope rope, int pos)
+    {
+        var end = LineEnd(rope, pos);
+        var start = LineStart(rope, pos);
+        while (start < end && rope.CharAt(start) is '\t' or ' ')
+            start++;
+        return start;
+    }
+
     /// <summary>Move up one line preserving the preferred column. Returns
     /// (new position, new column), or null on the first line.</summary>
     public static (int Pos, int Column)? LineUp(Rope rope, int pos, int preferredColumn)
