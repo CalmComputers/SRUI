@@ -231,8 +231,8 @@ public class IndentTests
         Assert.Equal(4800, note.Length);
         Assert.Equal(0f, note[0]);
         Assert.InRange(note[^1], -0.0001f, 0.0001f);
-        Assert.All(note, sample => Assert.InRange(sample, -0.1f, 0.1f));
-        Assert.True(note.Max(Math.Abs) > 0.05f);
+        Assert.All(note, sample => Assert.InRange(sample, -0.2f, 0.2f));
+        Assert.True(note.Max(Math.Abs) > 0.1f);
     }
 
     [Fact]

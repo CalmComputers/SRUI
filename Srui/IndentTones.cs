@@ -18,7 +18,7 @@ public sealed class IndentTones : IReader
     private const int MaxQuarterTones = 4 * 24;
     private const double Seconds = 0.1;
     private const double AttackSeconds = 0.001;
-    private const float Peak = 0.1f;
+    private const float Peak = 0.2f;
     private const double PulseWidth = 0.25;
     private const int Harmonics = 24;
     private const double CutoffHz = 660;             // at the base pitch
