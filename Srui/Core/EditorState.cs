@@ -175,8 +175,15 @@ internal sealed class EditorState
     public string CurrentLine()
     {
         var line = TextNav.CurrentLineText(Rope, Cursor);
-        return line.Length == 0 ? "blank" : Spoken(line);
+        return ReadsBlank(line) ? "blank" : Spoken(line);
     }
+
+    /// <summary>A line with nothing on it to read: an empty one, or in a
+    /// code box one of whitespace alone, whose indentation is reported
+    /// beside it. In prose the whitespace is the text.</summary>
+    public bool ReadsBlank(string line) =>
+        line.Length == 0
+        || (Multiline && SkipIndentation && !Masked && string.IsNullOrWhiteSpace(line));
 
     /// <summary>The line under the cursor as a value: empty when it is,
     /// masked when the editor is; no words of its own.</summary>

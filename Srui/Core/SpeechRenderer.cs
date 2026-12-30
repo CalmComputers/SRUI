@@ -190,6 +190,10 @@ public sealed class SpeechRenderer
         {
             if (ctx.Get(Fields.SelectedText) is not null)
                 return null;
+            // Whitespace alone, in a box of code.
+            if (ctx.Scope == FieldScope.Control && v is not null
+                && ctx.Widget is EditBox box && box.ReadsBlank(v))
+                return "blank";
             // The indentation was just said: the line follows without
             // it, and a line of nothing else has been read.
             if (v is not null && IndentWords(ctx.Get(Fields.Indent), ctx.Verbosity) is not null)

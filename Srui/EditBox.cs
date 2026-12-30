@@ -157,12 +157,17 @@ public partial class EditBox : Widget
     /// line. Shift+Up and Shift+Down from the start of
     /// the text select whole lines, indentation included, and text that
     /// ends with a line break pastes there as whole lines, before the
-    /// indentation. Off by default.</summary>
+    /// indentation. A line of whitespace alone reads as "blank", after
+    /// its indentation if that is reported. Off by default.</summary>
     public bool SkipIndentation
     {
         get => _editor.SkipIndentation;
         set => _editor.SkipIndentation = value;
     }
+
+    /// <summary>Whether readers word a line of this box as "blank". The
+    /// <see cref="Value"/> field still has its whitespace.</summary>
+    internal bool ReadsBlank(string line) => _editor.ReadsBlank(line);
 
     /// <summary>The indentation the user last heard a line of this box
     /// to have. A line read whole reports its own only when it differs

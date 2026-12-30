@@ -85,6 +85,43 @@ public class IndentTests
     }
 
     [Fact]
+    public void WhitespaceAloneIsBlankInABoxOfCode()
+    {
+        var (ui, box) = Open("\tone\n\t\t\n\t\t\n  \nout\n \t");
+        using (ui)
+        {
+            box.SkipIndentation = true;
+            ui.Press("down"); ui.Expect("2 tab blank");
+            ui.Press("down"); ui.Expect("blank");
+            ui.Press("down"); ui.Expect("2 space blank");
+            ui.Press("down"); ui.Expect("no space out");
+            ui.Press("ctrl+end"); ui.Expect("5 space blank");
+            ui.Press("down"); ui.Expect("Bottom, blank");
+            // By character it is still what it is.
+            ui.Press("home"); ui.Expect("space");
+
+            // The same through the fields.
+            ui.Press("tab");
+            ui.Press("shift+tab"); ui.Expect("Code edit multi line 5 space blank");
+            ui.App.SpeechVerbosity.Indent = IndentReading.Off;
+            ui.Input(InputKind.SpeakFocus); ui.Expect("Code edit multi line blank");
+            ui.Press("up"); ui.Expect("out");
+            ui.Press("up"); ui.Expect("blank");
+            Assert.Equal("  ", box.Value);
+        }
+    }
+
+    [Fact]
+    public void WhitespaceAloneIsItselfInProse()
+    {
+        var (ui, _) = Open("one\n\t\t", IndentReading.Off);
+        using (ui)
+        {
+            ui.Press("down"); ui.Expect("\t\t");
+        }
+    }
+
+    [Fact]
     public void OnlyWholeLinesCarryIt()
     {
         var (ui, _) = Open("zero\n\tone two\n\t\tlast");
