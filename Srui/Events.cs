@@ -186,7 +186,12 @@ public abstract record AccessibilityEvent(Widget? Source)
     /// before the tick's state. With a Source it is the widget's and
     /// speaks only when the widget is where focus settled; without one
     /// it is the app's and always speaks.</summary>
-    public sealed record Announce(string Text, Widget? Source = null) : AccessibilityEvent(Source);
+    public sealed record Announce(string Text, Widget? Source = null) : AccessibilityEvent(Source)
+    {
+        /// <summary>The indentation the text tells of in words of its
+        /// own, for a reader that plays it. The words are not added to.</summary>
+        public Indentation? Indent { get; init; }
+    }
 }
 
 /// <summary>A consumer of accessibility events: self-voicing speech,

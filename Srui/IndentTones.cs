@@ -65,6 +65,7 @@ public sealed class IndentTones : IReader
         AccessibilityEvent.Selection selection => selection.Indent,
         AccessibilityEvent.UndoRedo undo => undo.Indent,
         AccessibilityEvent.EditNoop noop => noop.Indent,
+        AccessibilityEvent.Announce announce => announce.Indent,
         AccessibilityEvent.FieldValue { Value: Indentation indent } value
             when ReferenceEquals(value.Field, Fields.Indent) => indent,
         _ => null,

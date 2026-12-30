@@ -180,6 +180,18 @@ public class IndentTests
         }
     }
 
+    [Fact]
+    public void AnAnnouncementOfOneIsPlayedAndNotWordedAgain()
+    {
+        var (ui, box) = Open("zero");
+        using (ui)
+        {
+            var said = new AccessibilityEvent.Announce("2 tabs", box) { Indent = new Indentation(2, IndentUnit.Tab) };
+            Assert.Equal(new Indentation(2, IndentUnit.Tab), IndentTones.NewsIn(said));
+            Assert.Equal(["2 tabs"], SpeechRenderer.Default.RenderTick([said], ui.App.SpeechVerbosity));
+        }
+    }
+
     [Theory]
     [InlineData(IndentReading.Off)]
     [InlineData(IndentReading.Tones)]
