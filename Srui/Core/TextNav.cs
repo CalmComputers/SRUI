@@ -550,34 +550,28 @@ internal static class TextNav
         return start;
     }
 
-    /// <summary>Move up one line preserving the preferred column. Returns
-    /// (new position, new column), or null on the first line.</summary>
-    public static (int Pos, int Column)? LineUp(Rope rope, int pos, int preferredColumn)
+    /// <summary>The position at a column of the line containing
+    /// <paramref name="pos"/>, or that line's end when it is shorter.</summary>
+    public static int AtColumn(Rope rope, int pos, int column)
     {
-        var clamped = Math.Min(pos, rope.Length);
-        var currentStart = LineStart(rope, clamped);
-        if (currentStart == 0)
-            return null;
-        var prevStart = LineStart(rope, currentStart - 1);
-        var prevEnd = LineEnd(rope, prevStart);
-        var prevLen = Math.Max(prevEnd - prevStart, 0);
-        var column = Math.Min(preferredColumn, prevLen);
-        return (prevStart + column, column);
+        var start = LineStart(rope, pos);
+        return Math.Min(start + column, Math.Max(LineEnd(rope, start), start));
     }
 
-    /// <summary>Move down one line preserving the preferred column.
-    /// Returns null on the last line.</summary>
-    public static (int Pos, int Column)? LineDown(Rope rope, int pos, int preferredColumn)
+    /// <summary>The position at a column of the line above, or that
+    /// line's end when it is shorter; null on the first line.</summary>
+    public static int? LineUp(Rope rope, int pos, int column)
     {
-        var clamped = Math.Min(pos, rope.Length);
-        var newline = rope.IndexOfNewline(clamped);
-        if (newline < 0)
-            return null;
-        var nextStart = newline + 1;
-        var nextEnd = LineEnd(rope, nextStart);
-        var nextLen = Math.Max(nextEnd - nextStart, 0);
-        var column = Math.Min(preferredColumn, nextLen);
-        return (nextStart + column, column);
+        var currentStart = LineStart(rope, Math.Min(pos, rope.Length));
+        return currentStart == 0 ? null : AtColumn(rope, currentStart - 1, column);
+    }
+
+    /// <summary>The position at a column of the line below, or that
+    /// line's end when it is shorter; null on the last line.</summary>
+    public static int? LineDown(Rope rope, int pos, int column)
+    {
+        var newline = rope.IndexOfNewline(Math.Min(pos, rope.Length));
+        return newline < 0 ? null : AtColumn(rope, newline + 1, column);
     }
 
     /// <summary>The text of the line containing <paramref name="pos"/>

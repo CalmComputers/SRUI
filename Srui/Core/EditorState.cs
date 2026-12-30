@@ -11,9 +11,27 @@ internal sealed class EditorState
     public int Cursor;
     /// <summary>Selection as (anchor, cursor). Anchor is the fixed end.</summary>
     public (int Anchor, int Cursor)? Selection;
-    /// <summary>Sticky column for vertical line navigation (offset from
-    /// line start).</summary>
-    public int? PreferredColumn;
+    private int? _preferredColumn;
+
+    /// <summary>The column vertical movement aims for (offset from line
+    /// start). Kept as it was across lines too short to have it. Null
+    /// once anything but vertical movement has happened, and setting it
+    /// at all forgets <see cref="_leftAt"/>.</summary>
+    public int? PreferredColumn
+    {
+        get => _preferredColumn;
+        set
+        {
+            _preferredColumn = value;
+            _leftAt = null;
+        }
+    }
+
+    /// <summary>When indentation is skipped: where the cursor was when
+    /// this run of Up and Down began. The run lands there again if it
+    /// comes back to that line.</summary>
+    private int? _leftAt;
+
     public bool Multiline;
     public bool ReadOnly;
 
@@ -465,24 +483,34 @@ internal sealed class EditorState
     /// the text, in a box that skips indentation.</summary>
     private bool AtTextStart() => SkipIndentation && Cursor <= TextNav.TextStart(Rope, Cursor);
 
-    /// <summary>The column Up and Down aim for. Column 0 stands for the
-    /// start of the text when indentation is skipped, so the cursor stays
-    /// there however deep each line is.</summary>
-    private int VerticalColumn() => PreferredColumn ?? (AtTextStart() ? 0 : CurrentColumn());
+    private int? NextLine(bool down, int column) =>
+        down ? TextNav.LineDown(Rope, Cursor, column) : TextNav.LineUp(Rope, Cursor, column);
 
-    /// <summary>Put the cursor where Up or Down leads, past any
-    /// indentation it would land in when that is skipped. The column
-    /// aimed for is kept, except across a line of whitespace alone,
-    /// which like an empty one has no text to be a column of.</summary>
-    private void LandOnLine(int pos, int column)
+    /// <summary>Move one line. The cursor keeps its column, or when
+    /// indentation is skipped lands at the start of the line's text,
+    /// except on the line this run of moves began on, where it lands
+    /// where it was. False at the edge.</summary>
+    private bool MoveVertically(bool down)
     {
-        Cursor = pos;
-        PreferredColumn = column;
-        if (!AtTextStart())
-            return;
-        Cursor = TextNav.TextStart(Rope, pos);
-        if (Cursor == TextNav.LineEnd(Rope, pos))
-            PreferredColumn = 0;
+        Selection = null;
+        var column = SkipIndentation ? 0 : PreferredColumn ?? CurrentColumn();
+        if (NextLine(down, column) is not int pos)
+            return false;
+        if (!SkipIndentation)
+        {
+            Cursor = pos;
+            PreferredColumn = column;
+            return true;
+        }
+        if (_leftAt is null)
+        {
+            PreferredColumn = null;
+            _leftAt = Cursor;
+        }
+        Cursor = _leftAt is int left && TextNav.LineStart(Rope, left) == pos
+            ? left
+            : TextNav.TextStart(Rope, pos);
+        return true;
     }
 
     /// <summary>Where Shift+Up and Shift+Down select from, and the column
@@ -499,14 +527,7 @@ internal sealed class EditorState
     {
         if (!Multiline)
             return ReadAll();
-        Selection = null;
-        if (TextNav.LineUp(Rope, Cursor, VerticalColumn()) is (var pos, var newColumn))
-        {
-            LandOnLine(pos, newColumn);
-            var line = TextNav.CurrentLineText(Rope, pos);
-            return line.Length == 0 ? "blank" : line;
-        }
-        return "top";
+        return MoveVertically(down: false) ? CurrentLine() : "top";
     }
 
     /// <summary>Move down one line (multiline only).</summary>
@@ -514,14 +535,7 @@ internal sealed class EditorState
     {
         if (!Multiline)
             return ReadAll();
-        Selection = null;
-        if (TextNav.LineDown(Rope, Cursor, VerticalColumn()) is (var pos, var newColumn))
-        {
-            LandOnLine(pos, newColumn);
-            var line = TextNav.CurrentLineText(Rope, pos);
-            return line.Length == 0 ? "blank" : line;
-        }
-        return "bottom";
+        return MoveVertically(down: true) ? CurrentLine() : "bottom";
     }
 
     // ── Selection operations ──
@@ -614,34 +628,39 @@ internal sealed class EditorState
         return DescribeSelection();
     }
 
-    public string SelectLineUp()
-    {
-        if (!Multiline)
-            return SelectToLineStart();
-        var (anchor, column) = VerticalSelectionStart();
-        if (TextNav.LineUp(Rope, Cursor, column) is (var pos, var newColumn))
-        {
-            Cursor = pos;
-            Selection = (anchor, Cursor);
-            PreferredColumn = newColumn;
-            return DescribeSelection();
-        }
-        return "top";
-    }
+    /// <summary>Select up one line, or on the first to its start.</summary>
+    public string SelectLineUp() =>
+        Multiline ? SelectVertically(down: false) : SelectToLineStart();
 
-    public string SelectLineDown()
+    /// <summary>Select down one line, or on the last to its end.</summary>
+    public string SelectLineDown() =>
+        Multiline ? SelectVertically(down: true) : SelectToLineEnd();
+
+    /// <summary>Extend the selection by a line. With no line that way it
+    /// goes to the edge of the text, and the next step back returns from
+    /// there to the column it left, so each step undoes the other.</summary>
+    private string SelectVertically(bool down)
     {
-        if (!Multiline)
-            return SelectToLineEnd();
         var (anchor, column) = VerticalSelectionStart();
-        if (TextNav.LineDown(Rope, Cursor, column) is (var pos, var newColumn))
+        var aim = TextNav.AtColumn(Rope, Cursor, column);
+        int target;
+        if (HasSelection && (down ? Cursor < aim : Cursor > aim))
+            target = aim;
+        else if (NextLine(down, column) is int pos)
+            target = pos;
+        else if (down)
+            target = Length;
+        else
         {
-            Cursor = pos;
-            Selection = (anchor, Cursor);
-            PreferredColumn = newColumn;
-            return DescribeSelection();
+            // No line above to take whole: from the cursor, as Shift+Home.
+            if (!HasSelection)
+                (anchor, column) = (Cursor, CurrentColumn());
+            target = 0;
         }
-        return "bottom";
+        Cursor = target;
+        Selection = (anchor, target);
+        PreferredColumn = column;
+        return DescribeSelection();
     }
 
     public string SelectAll()
@@ -651,6 +670,7 @@ internal sealed class EditorState
             return "blank";
         Selection = (0, length);
         Cursor = length;
+        PreferredColumn = null;
         return length > SpeechRenderer.SpeakLimit
             ? $"{length} characters selected"
             : $"{Spoken(Text())} selected";
@@ -797,6 +817,7 @@ internal sealed class EditorState
             Selection = null;
             Splice(start, end, "");
             Cursor = start;
+            PreferredColumn = null;
             return true;
         }
         finally
@@ -826,6 +847,7 @@ internal sealed class EditorState
             Rope = new Rope(text);
             Cursor = TextNav.SnapToGraphemeBoundary(Rope, Cursor);
             Selection = null;
+            PreferredColumn = null;
             History.Clear();
         }
     }

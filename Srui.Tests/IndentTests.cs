@@ -112,6 +112,7 @@ public class IndentTests
             ui.Press("down"); ui.Expect("Bottom, tab last");
             ui.Press("down"); ui.Expect("Bottom, \tlast");
             box.ReplaceRange(5, 6, "");
+            ui.Press("end");
             ui.Press("shift+down"); ui.Expect("Already selected to bottom, no tab last");
         }
     }

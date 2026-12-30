@@ -149,11 +149,12 @@ public partial class EditBox : Widget
     // ── Indentation ──
 
     /// <summary>For a multiline box of code: a line is entered at its
-    /// text, not its indentation. Up and Down from the start of a line's
-    /// text, or before it, land at the start of the next one's; from
-    /// further in they keep the column, but never land inside
-    /// indentation. Home goes to the start of the text, and from there to
-    /// the start of the line. Shift+Up and Shift+Down from the start of
+    /// text, not its indentation. Up and Down land at the start of the
+    /// line's text, except that a run of them that comes back to the line
+    /// it began on lands where the cursor was; anything else the user or
+    /// the program does with the cursor or the text ends the run. Home
+    /// goes to the start of the text, and from there to the start of the
+    /// line. Shift+Up and Shift+Down from the start of
     /// the text select whole lines, indentation included, and text that
     /// ends with a line break pastes there as whole lines, before the
     /// indentation. Off by default.</summary>

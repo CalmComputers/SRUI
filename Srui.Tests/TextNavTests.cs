@@ -141,13 +141,10 @@ public class TextNavTests
     public void LineUpDown()
     {
         var r = R("abc\ndef\nghi");
-        var up = TextNav.LineUp(r, 4, 0);
-        Assert.Equal((0, 0), up);
-
+        Assert.Equal(0, TextNav.LineUp(r, 4, 0));
         Assert.Null(TextNav.LineUp(r, 0, 0));
 
-        var down = TextNav.LineDown(r, 0, 0);
-        Assert.Equal((4, 0), down);
+        Assert.Equal(4, TextNav.LineDown(r, 0, 0));
 
         Assert.Null(TextNav.LineDown(r, 8, 0));
     }
@@ -157,8 +154,7 @@ public class TextNavTests
     {
         var r = R("abcde\nfg\nhijkl");
         // From "hijkl" pos 13 (col 4), up to "fg" â€” clamp to col 2.
-        var up = TextNav.LineUp(r, 13, 4);
-        Assert.Equal((8, 2), up);
+        Assert.Equal(8, TextNav.LineUp(r, 13, 4));
     }
 
     [Fact]

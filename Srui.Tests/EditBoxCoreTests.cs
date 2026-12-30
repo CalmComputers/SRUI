@@ -27,6 +27,25 @@ public class EditBoxCoreTests
     }
 
     [Fact]
+    public void SelectingByLineReadsTheRestOfTheEdgeLines()
+    {
+        var editor = new EditorState("abc\ndef", true) { Cursor = 5 };
+        void Says(InputKind kind, string said) =>
+            Assert.Equal(new[] { said }, Speech(Handle(Simple(kind), editor)));
+        Says(InputKind.SelectLineDown, "ef selected");
+        Says(InputKind.SelectLineDown, "Already selected to bottom, def");
+        Says(InputKind.SelectLineUp, "ef unselected");
+        Says(InputKind.SelectLineUp, "bc\nd selected");
+        Says(InputKind.SelectLineUp, "a selected");
+        Says(InputKind.SelectLineUp, "Already selected to top, abc");
+
+        // A last line of whitespace alone, which the cursor is after.
+        editor = new EditorState("a\n\t\t", true) { SkipIndentation = true, Cursor = 4 };
+        Says(InputKind.SelectLineDown, "\t\t selected");
+        Assert.Equal((2, 4), editor.Selection);
+    }
+
+    [Fact]
     public void RightArrowMidText()
     {
         var editor = new EditorState("abc", false) { Cursor = 0 };

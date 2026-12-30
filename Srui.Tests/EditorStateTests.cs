@@ -139,6 +139,95 @@ public class EditorStateTests
     }
 
     [Fact]
+    public void AShorterLineDoesNotLoseTheColumn()
+    {
+        var editor = new EditorState("abcdef\nx\n\nghijkl", true) { Cursor = 4 };
+        editor.MoveLineDown(); Assert.Equal(8, editor.Cursor);
+        editor.MoveLineDown(); Assert.Equal(9, editor.Cursor);
+        editor.MoveLineDown(); Assert.Equal(14, editor.Cursor);
+        editor.MoveLineUp(); editor.MoveLineUp(); editor.MoveLineUp();
+        Assert.Equal(4, editor.Cursor);
+
+        editor.SelectLineDown(); editor.SelectLineDown(); editor.SelectLineDown();
+        Assert.Equal((4, 14), editor.Selection);
+        editor.SelectLineUp(); editor.SelectLineUp(); editor.SelectLineUp();
+        Assert.Equal(4, editor.Cursor);
+        Assert.False(editor.HasSelection);
+    }
+
+    [Fact]
+    public void SelectingPastTheLastLineTakesTheRestAndGoesBack()
+    {
+        var editor = new EditorState("abc\ndef", true) { Cursor = 1 };
+        editor.SelectLineDown(); Assert.Equal((1, 5), editor.Selection);
+        editor.SelectLineDown(); Assert.Equal((1, 7), editor.Selection);
+        editor.SelectLineDown(); Assert.Equal((1, 7), editor.Selection);
+        editor.SelectLineUp(); Assert.Equal((1, 5), editor.Selection);
+        editor.SelectLineUp(); Assert.False(editor.HasSelection);
+        editor.SelectLineUp(); Assert.Equal((1, 0), editor.Selection);
+        editor.SelectLineUp(); Assert.Equal((1, 0), editor.Selection);
+        editor.SelectLineDown();
+        Assert.Equal(1, editor.Cursor);
+        Assert.False(editor.HasSelection);
+    }
+
+    [Fact]
+    public void SkippingIndentationTheEdgeLinesSelectToo()
+    {
+        var editor = new EditorState("\tab\n\tcd", true) { SkipIndentation = true, Cursor = 5 };
+        // The last line whole, and back to nothing.
+        editor.SelectLineDown(); Assert.Equal((4, 7), editor.Selection);
+        editor.SelectLineUp(); Assert.False(editor.HasSelection);
+        // The first has no line above it: from the cursor, as Shift+Home.
+        editor.Selection = null; editor.PreferredColumn = null; editor.Cursor = 1;
+        editor.SelectLineUp(); Assert.Equal((1, 0), editor.Selection);
+        editor.SelectLineDown();
+        Assert.Equal(1, editor.Cursor);
+        Assert.False(editor.HasSelection);
+    }
+
+    [Fact]
+    public void SkippingIndentationARunReturnsToWhereItBegan()
+    {
+        // Lines at 0, 7, 9, 10.
+        EditorState At(int cursor) => new("\tabcde\nx\n\n\t\tfghi", true) { SkipIndentation = true, Cursor = cursor };
+
+        var editor = At(4);
+        editor.MoveLineDown(); Assert.Equal(7, editor.Cursor);
+        editor.MoveLineDown(); Assert.Equal(9, editor.Cursor);
+        editor.MoveLineDown(); Assert.Equal(12, editor.Cursor);
+        editor.MoveLineDown(); Assert.Equal(12, editor.Cursor);   // the bottom is no end to it
+        editor.MoveLineUp(); editor.MoveLineUp(); editor.MoveLineUp();
+        Assert.Equal(4, editor.Cursor);
+        editor.MoveLineDown(); editor.MoveLineUp(); Assert.Equal(4, editor.Cursor);
+
+        // Doing anything else in between ends the run.
+        Action<EditorState>[] acts =
+        [
+            e => { e.InsertChar('y'); e.DeleteBackward(); },
+            e => { e.MoveRight(); e.MoveLeft(); },
+            e => { e.MoveToLineEnd(); e.MoveToLineStart(); },
+            e => { e.SelectLineDown(); e.SelectLineUp(); },
+            e => { e.InsertChar('y'); e.Undo(); },
+        ];
+        foreach (var act in acts)
+        {
+            editor = At(4);
+            editor.MoveLineDown();
+            act(editor);
+            editor.MoveLineUp();
+            Assert.Equal(1, editor.Cursor);
+        }
+
+        // Nor does a place in one text mean anything in the next.
+        editor = At(16);
+        editor.MoveLineUp();
+        editor.SetText("a\n\tb");
+        editor.MoveLineDown(); editor.MoveLineUp(); editor.MoveLineDown();
+        Assert.InRange(editor.Cursor, 0, editor.Length);
+    }
+
+    [Fact]
     public void LineUpDownSingleline()
     {
         var editor = new EditorState("hello", false);
@@ -296,7 +385,7 @@ public class EditorStateTests
         for (var iteration = 0; iteration < 150; iteration++)
         {
             var initial = RandomInitialText(rng);
-            var editor = new EditorState(initial, rng.Next(2) == 0);
+            var editor = new EditorState(initial, rng.Next(2) == 0) { SkipIndentation = rng.Next(2) == 0 };
             Assert.InRange(editor.Cursor, 0, editor.Length);
 
             var opCount = rng.Next(1, 50);
@@ -325,7 +414,7 @@ public class EditorStateTests
 
     private static void ApplyRandomOp(EditorState editor, Random rng)
     {
-        switch (rng.Next(26))
+        switch (rng.Next(28))
         {
             case 0: editor.InsertChar((char)rng.Next(0x20, 0x7F)); break;
             case 1: editor.InsertNewline(); break;
@@ -352,6 +441,8 @@ public class EditorStateTests
             case 22: editor.SelectToDocStart(); break;
             case 23: editor.SelectToDocEnd(); break;
             case 24: editor.SelectAll(); break;
+            case 25: editor.SelectLineUp(); break;
+            case 26: editor.SelectLineDown(); break;
             default:
             {
                 var length = rng.Next(0, 20);

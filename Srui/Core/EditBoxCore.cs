@@ -296,12 +296,12 @@ internal static class EditBoxCore
 
             DoSelect(editor, input.Kind);
 
-            var cursorMoved = editor.Cursor != prevCursor;
-
             // A selection of whole lines, begun past the indentation of
             // the first, starts before where the cursor was.
             if (!hadSelection && editor.Selection is (var begun, _))
                 anchor = prevCursor = begun;
+
+            var cursorMoved = editor.Cursor != prevCursor;
 
             if (wasEmpty)
                 return Result.Noop(widget, EditNoopKind.NothingToSelect);
