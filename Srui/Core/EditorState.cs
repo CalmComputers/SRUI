@@ -204,16 +204,14 @@ internal sealed class EditorState
 
     /// <summary>The line at a position is about to be read whole: its
     /// indentation if that is news, null if it is what the last line
-    /// had. A line with nothing on it says nothing either way and
-    /// leaves the comparison alone, so a gap in an indented block is
-    /// not a step out and back in.</summary>
+    /// had. A line with nothing on it has none, like any other
+    /// unindented line, so what is heard is always the line the user
+    /// is on.</summary>
     public Indentation? HearIndent(int pos)
     {
         if (!Multiline || Masked)
             return null;
         var line = TextNav.CurrentLineText(Rope, pos);
-        if (line.Length == 0)
-            return null;
         var now = Indentation.Of(line);
         var was = HeardIndent;
         HeardIndent = now;

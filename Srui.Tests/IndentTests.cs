@@ -71,14 +71,14 @@ public class IndentTests
     }
 
     [Fact]
-    public void AnEmptyLineIsNoStepOut()
+    public void AnEmptyLineIsAStepOut()
     {
         var (ui, _) = Open("\tone\n\n\ttwo\n\t\t\nout");
         using (ui)
         {
-            ui.Press("down"); ui.Expect("blank");
-            ui.Press("down"); ui.Expect("\ttwo");
-            // Whitespace alone is still an indentation.
+            ui.Press("down"); ui.Expect("no tab blank");
+            ui.Press("down"); ui.Expect("tab two");
+            // Whitespace alone is an indentation.
             ui.Press("down"); ui.Expect("2 tab");
             ui.Press("down"); ui.Expect("no tab out");
         }
