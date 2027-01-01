@@ -113,9 +113,15 @@ public sealed class IndentTones : IReader
 
     /// <summary>One note, mono. The pulse is summed from its harmonics,
     /// each at the level the lowpass leaves it, so nothing aliases.</summary>
-    internal static float[] Render(int quarterTones, uint rate)
+    internal static float[] Render(int quarterTones, uint rate) => Render(Frequency(quarterTones), rate);
+
+    /// <summary>The same note at any pitch, to play through a
+    /// <see cref="Sound"/> (<see cref="Sound.LoadPull"/>) for
+    /// something other than indentation.</summary>
+    public static PullAudioSource Tone(double hz, uint rate) => new Note(Render(hz, rate), rate);
+
+    private static float[] Render(double hz, uint rate)
     {
-        var hz = Frequency(quarterTones);
         var cutoff = CutoffHz * Math.Pow(hz / BaseHz, KeyTracking);
         var wave = new double[(int)(Seconds * rate)];
         for (var n = 1; n <= Harmonics && n * hz < rate * 0.45; n++)
