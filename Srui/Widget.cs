@@ -212,9 +212,10 @@ public abstract partial class Widget : Element, IWidgetContainer
     /// (a list whose left and right arrows set priority, a game widget's
     /// key layout). A widget with help announces "with help" (unless
     /// <see cref="AnnounceHelp"/> opts out) and shows the
-    /// text in a reviewable status dialog on F1, which
-    /// <see cref="ReservesKey"/> then reports reserved. Null (the default)
-    /// removes the state and the F1 claim. Not a second description: text
+    /// text in a reviewable status dialog on F1 or Shift+F1, which
+    /// <see cref="ReservesKey"/> then reports reserved. Shift+F1 is there
+    /// for a widget that uses F1 itself. Null (the default)
+    /// removes the state and the claim on both. Not a second description: text
     /// the user needs on every focus visit belongs in the fields.</summary>
     public string? KeyHelp
     {
@@ -420,10 +421,10 @@ public abstract partial class Widget : Element, IWidgetContainer
     /// interaction while focused — the soft-conflict side of bind-dialog
     /// warnings (<see cref="KeyCombo.ReservedReason"/> is the hard side).
     /// Widget kinds with input behavior override this to name their keys
-    /// and keep the base call: the base claims F1 while
+    /// and keep the base call: the base claims F1 and Shift+F1 while
     /// <see cref="KeyHelp"/> is set.</summary>
     public virtual bool ReservesKey(KeyCombo combo) =>
-        _keyHelp is not null && combo == KeyCombo.Plain(Key.F(1));
+        _keyHelp is not null && (combo == KeyCombo.Plain(Key.F(1)) || combo == KeyCombo.WithShift(Key.F(1)));
 
     // ── Events ──
 
@@ -462,8 +463,8 @@ public abstract partial class Widget : Element, IWidgetContainer
         if (OnInput(input))
             return true;
         // F1 reads the widget's key help, after the widget's own claim so
-        // a subclass that uses F1 itself wins.
-        if (_keyHelp is string help && input.Is(Key.F(1)))
+        // a subclass that uses F1 itself wins; Shift+F1 is then the help's.
+        if (_keyHelp is string help && (input.Is(Key.F(1)) || input.Is(KeyCombo.WithShift(Key.F(1)))))
         {
             Post(() => App.ShowStatus("Help", help));
             return true;

@@ -98,11 +98,14 @@ public class KeyHelpTests
     public void WidgetOwnInputBeatsTheHelpBinding()
     {
         using var ui = new TestApp();
-        var widget = new F1Eater(ui.App) { KeyHelp = "Never shown." };
+        var widget = new F1Eater(ui.App) { KeyHelp = "Still shown." };
         widget.Focus();
 
         Assert.True(ui.Raw(KeyCombo.Plain(Key.F(1))));
         Assert.Equal(new[] { "ate F1" }, ui.Spoken());
+        // Shift+F1 is still the help.
+        Assert.True(ui.Raw(KeyCombo.WithShift(Key.F(1))));
+        Assert.Contains(ui.Spoken(), s => s.Contains("Still shown."));
     }
 
     [Fact]
@@ -115,7 +118,7 @@ public class KeyHelpTests
         Assert.False(button.ReservesKey(f1));
         button.KeyHelp = "R rolls twice.";
         Assert.True(button.ReservesKey(f1));
-        Assert.False(button.ReservesKey(KeyCombo.WithShift(Key.F(1))));
+        Assert.True(button.ReservesKey(KeyCombo.WithShift(Key.F(1))));
         Assert.False(button.ReservesKey(KeyCombo.Plain(Key.F(2))));
 
         // The built-in overrides keep the base call.
